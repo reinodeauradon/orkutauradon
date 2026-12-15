@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <title>orkutauradon</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&display=swap">
+  <link rel="stylesheet" href="style.css?v=1">
+</head>
+<body>
+<div class="app">
+  <header class="top"><div class="topin">
+    <button class="logo" id="logo" type="button" aria-label="orkutauradon, ir para o início"><span class="logo-text">orkutauradon</span></button>
+    <nav class="topnav" id="topnav" aria-label="Menu principal"></nav>
+    <div class="acct" id="acct"></div>
+    <button class="themebtn" id="theme-btn" type="button">🎨 cores</button>
+    <form class="hsearch" id="hsearch" role="search">
+      <input type="search" id="hq" placeholder="pesquisa do orkutauradon" aria-label="Pesquisar pessoas" autocomplete="off">
+      <button type="submit" aria-label="Pesquisar"><svg viewBox="0 0 24 24" width="18" height="18" stroke-width="2.6" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg></button>
+    </form>
+  </div></header>
+
+  <p class="notice" id="notice" hidden>Falta configurar o Supabase: preencha o arquivo config.js com a URL e a chave do seu projeto.</p>
+
+  <div class="grid">
+    <aside class="left" aria-label="Seu perfil">
+      <div class="card sideprof" id="sideprof"></div>
+      <nav class="card side" id="side" aria-label="Menu"></nav>
+    </aside>
+
+    <main>
+      <section id="home" style="display:contents">
+        <div class="card hero" id="hero" hidden></div>
+
+        <div class="card welcome" id="welcome" hidden>
+          <h2>Bem-vindo ao orkutauradon</h2>
+          <p id="welcome-text">Crie a conta do seu personagem, escolha uma foto e uma capa e comece a deixar recados.</p>
+          <div class="row">
+            <button class="btn" type="button" id="w-create">Criar conta</button>
+            <button class="btn ghost" type="button" id="w-login">Entrar</button>
+          </div>
+        </div>
+
+        <div class="card composer" id="composer" hidden>
+          <div id="c-avatar"></div>
+          <div class="col">
+            <textarea id="compose" rows="3" maxlength="280" aria-label="Escreva seu recado" placeholder="Clique para deixar um recado para seus amigos, para postar uma foto, vídeo e mais."></textarea>
+            <div class="msel" id="c-mood-sel" hidden></div>
+            <div class="aprev" id="c-prev" hidden></div>
+            <div class="cstyle"><span class="swl">Cor do texto</span><div id="c-colors"></div></div>
+            <div class="mpanel" id="c-mood-panel" hidden>
+              <p id="c-mood-title">Como você está se sentindo?</p>
+              <div class="mgrid" id="c-mood-grid" role="group" aria-labelledby="c-mood-title"></div>
+              <label for="c-mood-text">Ou escreva o seu humor</label>
+              <input type="text" id="c-mood-text" maxlength="30" placeholder="Ex.: cansada, mas feliz" autocomplete="off">
+            </div>
+            <div class="composer-foot">
+              <div class="lbtns">
+                <button class="btn small" type="button" id="post-btn" disabled>postar</button>
+                <button class="btn small" type="button" id="c-cancel">cancelar</button>
+                <button class="btn ghost small" type="button" id="c-photo"><span id="c-photo-ico"></span>foto/vídeo</button>
+                <button class="btn ghost small" type="button" id="c-mood-btn" aria-expanded="false" aria-controls="c-mood-panel"><span id="c-mood-ico"></span>humor</button>
+              </div>
+              <span class="count" id="count" aria-live="polite">280</span>
+            </div>
+            <input type="file" id="c-file" accept="image/*" class="sr" tabindex="-1" aria-hidden="true">
+          </div>
+        </div>
+
+        <div class="seg" id="feedtabs" hidden>
+          <button class="btn small" type="button" id="tab-all" aria-pressed="true">Todos</button>
+          <button class="btn small ghost" type="button" id="tab-fol" aria-pressed="false">Amigos</button>
+        </div>
+
+        <div class="card chip" id="filterbar" hidden>
+          <span id="filter-label"></span>
+          <button class="btn ghost small" type="button" id="filter-clear">Limpar filtro</button>
+        </div>
+
+        <div class="feed" id="feed" role="feed" aria-label="Recados"></div>
+      </section>
+
+      <section id="pview" class="stack" style="display:none" aria-label="Perfil">
+        <div class="card pcard" id="pcard"></div>
+        <div class="feed" id="pfeed"></div>
+      </section>
+
+      <section id="peopleview" class="stack" style="display:none" aria-label="Amigos">
+        <div class="card">
+          <h2>Amigos</h2>
+          <p class="hint">Adicione personagens como amigos para ver os recados deles na aba Amigos. Eles recebem um aviso na Página de Recados.</p>
+          <input class="psearch" type="search" id="psearch" placeholder="Buscar por nome ou @" aria-label="Buscar pessoas" autocomplete="off">
+        </div>
+        <div class="card" id="plist"></div>
+      </section>
+
+      <section id="comview" class="stack" style="display:none" aria-label="Comunidades">
+        <div class="card">
+          <div class="thead">
+            <h2>Comunidades</h2>
+            <button class="btn small" type="button" id="com-new">Criar comunidade</button>
+          </div>
+          <p class="hint">Grupos do seu RPG para conversar sobre um assunto. Entre numa comunidade para postar nela.</p>
+          <input class="psearch" type="search" id="csearch" placeholder="Buscar comunidade" aria-label="Buscar comunidades" autocomplete="off">
+        </div>
+        <div class="card" id="clist"></div>
+      </section>
+
+      <section id="cview" class="stack" style="display:none" aria-label="Comunidade">
+        <button class="btn ghost small back" type="button" id="cback-btn"><span id="cback-ico"></span>Comunidades</button>
+        <div class="card pcard" id="ccard"></div>
+        <div id="cslot" class="stack" hidden></div>
+        <div class="feed" id="cfeed"></div>
+      </section>
+
+      <section id="nview" class="stack" style="display:none" aria-label="Página de Recados">
+        <div class="card">
+          <h2>Página de Recados</h2>
+          <div id="nlist" style="margin-top:8px"></div>
+        </div>
+      </section>
+
+      <section id="buddyview" class="stack" style="display:none" aria-label="BuddyPoke">
+        <div class="card">
+          <div class="thead">
+            <h2>BuddyPoke</h2>
+            <a class="btn small" href="https://filipehsaraujo.github.io/BuddyRevival/web/" target="_blank" rel="noopener">abrir em tela cheia</a>
+          </div>
+          <p class="hint">O jogo roda dentro da página. Se ele não carregar aqui, use o botão acima para abrir em outra aba.</p>
+          <iframe id="buddyframe" class="buddyframe" title="BuddyPoke" allow="fullscreen; autoplay" referrerpolicy="no-referrer"></iframe>
+        </div>
+      </section>
+
+      <section id="postview" class="stack" style="display:none" aria-label="Recado e respostas">
+        <button class="btn ghost small back" type="button" id="back-btn"><span id="back-ico"></span>Voltar</button>
+        <div id="pvpost"></div>
+        <div class="card composer" id="rcomposer" hidden>
+          <div id="r-avatar"></div>
+          <div class="col">
+            <div class="rchip" id="rchip" hidden><span id="rchip-t"></span><button class="act" type="button" id="rchip-x">Cancelar</button></div>
+            <textarea id="rtext" rows="2" maxlength="280" aria-label="Escreva sua resposta" placeholder="Escreva sua resposta"></textarea>
+            <div class="aprev" id="r-prev" hidden></div>
+            <div class="composer-foot">
+              <div class="lbtns">
+                <button class="btn small" type="button" id="reply-btn" disabled>responder</button>
+                <button class="btn ghost small" type="button" id="r-photo"><span id="r-photo-ico"></span>foto</button>
+              </div>
+              <span class="count" id="rcount" aria-live="polite">280</span>
+            </div>
+            <input type="file" id="r-file" accept="image/*" class="sr" tabindex="-1" aria-hidden="true">
+          </div>
+        </div>
+        <div id="rlist"></div>
+      </section>
+    </main>
+
+    <div class="rightcol">
+      <section class="card box" id="friendsbox" aria-label="Meus amigos"></section>
+      <section class="card box" id="commbox" aria-label="Minhas comunidades"></section>
+      <aside class="card box trends" aria-label="Assuntos do momento">
+        <div class="thead">
+          <h2>assuntos do momento</h2>
+          <button class="btn ghost small" type="button" id="tr-edit" aria-pressed="false">Personalizar</button>
+        </div>
+        <form class="tform" id="tr-form" hidden>
+          <input type="text" id="tr-tag" maxlength="30" placeholder="#assunto" aria-label="Novo assunto" autocomplete="off">
+          <input type="text" id="tr-note" maxlength="40" placeholder="Descrição (opcional)" aria-label="Descrição do assunto" autocomplete="off">
+          <button class="btn small" type="submit">Adicionar assunto</button>
+          <p class="hint">Todo mundo vê a mesma lista. Toque no × para remover.</p>
+        </form>
+        <ul id="trend-list"></ul>
+      </aside>
+    </div>
+  </div>
+</div>
+
+<nav class="tabbar" id="tabbar" aria-label="Menu"></nav>
+
+<div class="modal" id="modal" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="mtitle">
+    <div class="sheet-head">
+      <h2 id="mtitle"></h2>
+      <button class="btn ghost small" type="button" id="m-close">Fechar</button>
+    </div>
+    <div id="mbody"></div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<script src="app.js?v=1"></script>
+</body>
+</html>
