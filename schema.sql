@@ -15,6 +15,10 @@ create table if not exists public.profiles (
   ts       bigint not null
 );
 
+-- cores e papel de parede de cada personagem (pode rodar de novo sem problema)
+alter table public.profiles add column if not exists theme     jsonb;
+alter table public.profiles add column if not exists wallpaper text;
+
 create table if not exists public.communities (
   id      text primary key,
   creator text not null,

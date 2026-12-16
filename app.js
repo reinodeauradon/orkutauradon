@@ -25,6 +25,8 @@ var ICONS={
   user:'<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/>',
   users:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><circle cx="17.5" cy="9" r="2.8"/><path d="M17 14.2c2.7 0 4.5 1.8 4.5 5"/>',
   pencil:'<path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/>',
+  video:'<rect x="2.5" y="6" width="13" height="12" rx="2.5"/><path d="M15.5 10.5L21.5 7v10l-6-3.5"/>',
+  heart:'<path d="M12 20s-7.5-4.6-9.2-9.4A4.8 4.8 0 0112 7.6a4.8 4.8 0 019.2 3C19.5 15.4 12 20 12 20z"/>',
   game:'<rect x="2.5" y="7" width="19" height="11" rx="5"/><path d="M7 10v5M4.5 12.5h5"/><path d="M15.5 11.5h.01M18 13.5h.01"/>',
   gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>',
   hash:'<path d="M5 9h14M5 15h14M10 4L8 20M16 4l-2 16"/>',
@@ -60,6 +62,7 @@ function writeMsg(e){
   var c=String((e&&e.code)||""),m=String((e&&e.message)||"");
   if(c==="42501"||/row-level security|permission/i.test(m)) return "Sua conta não tem permissão para fazer isso.";
   if(c==="23505") return "Esse @ já existe. Escolha outro.";
+  if(/theme|wallpaper/i.test(m)) return "O banco ainda não tem as cores por personagem. Rode o arquivo schema.sql no Supabase.";
   if(/depoimentos/i.test(m)) return "O banco ainda não tem os depoimentos. Rode o arquivo schema.sql no Supabase.";
   if(/images|video|edited_at/i.test(m)) return "O banco ainda não tem a atualização 3. Rode o arquivo schema.sql no Supabase.";
   if(/schema cache|mood|community_id|communit/i.test(m)||c==="PGRST204"||c==="PGRST205"||c==="42703") return "O banco ainda não tem a atualização 2. Rode o arquivo schema.sql no Supabase.";
@@ -70,17 +73,28 @@ function writeError(e){toast(writeMsg(e))}
 function needAccount(){openAuth(S.session?"create":"signin")}
 
 
-/* ---------- tema de cores ---------- */
+/* ---------- visual (cores + papel de parede) de cada personagem ---------- */
 var THEMES=[["Azul clássico","#c9d6f2","#7a9bd1","#eaf0fb"],["Rosa chiclete","#f8cfe4","#e0679f","#fdeaf3"],["Lilás","#ddd2f5","#8f74d1","#f0eafb"],["Menta","#cdeadb","#5aa882","#e8f6ee"],["Pêssego","#fbdcc4","#e0935a","#fdeee1"],["Noite","#1b2142","#3d4c97","#262e57"]];
 function hexRgb(c){c=String(c).replace("#","");return [parseInt(c.slice(0,2),16),parseInt(c.slice(2,4),16),parseInt(c.slice(4,6),16)]}
 function mix(a,b,t){var x=hexRgb(a),y=hexRgb(b);return "#"+x.map(function(v,i){var n=Math.round(v*(1-t)+y[i]*t);return (n<16?"0":"")+n.toString(16)}).join("")}
 function lum(c){var r=hexRgb(c);return (r[0]*.299+r[1]*.587+r[2]*.114)/255}
-function loadTheme(){
-  var t=null;try{t=JSON.parse(localStorage.getItem("orkutauradon-theme"))}catch(e){}
-  if(t&&/^#[0-9a-f]{6}$/i.test(t.bg)&&/^#[0-9a-f]{6}$/i.test(t.bar)&&/^#[0-9a-f]{6}$/i.test(t.panel)) return t;
-  return {bg:THEMES[0][1],bar:THEMES[0][2],panel:THEMES[0][3]};
+function hexOk(c){return typeof c==="string"&&/^#[0-9a-f]{6}$/i.test(c)}
+function cleanTheme(t){
+  if(typeof t==="string"){try{t=JSON.parse(t)}catch(e){t=null}}
+  return t&&hexOk(t.bg)&&hexOk(t.bar)&&hexOk(t.panel)?{bg:t.bg,bar:t.bar,panel:t.panel}:null;
 }
-function applyTheme(t,save){
+/* cores guardadas só neste aparelho (usadas quando não há personagem, ou o personagem ainda não escolheu) */
+function loadTheme(){
+  var t=null;try{t=cleanTheme(JSON.parse(localStorage.getItem("orkutauradon-theme")))}catch(e){}
+  return t||{bg:THEMES[0][1],bar:THEMES[0][2],panel:THEMES[0][3]};
+}
+function saveLocalTheme(t){try{localStorage.setItem("orkutauradon-theme",JSON.stringify({bg:t.bg,bar:t.bar,panel:t.panel}))}catch(e){}}
+function lookOf(p){
+  var t=(p&&cleanTheme(p.theme))||loadTheme();
+  return {bg:t.bg,bar:t.bar,panel:t.panel,wall:p&&validImg(p.wallpaper)?p.wallpaper:""};
+}
+function cssUrl(u){return String(u).replace(/["'()\\\s]/g,function(c){return "%"+("0"+c.charCodeAt(0).toString(16).toUpperCase()).slice(-2)})}
+function applyLook(t){
   var st=document.documentElement.style,dark=lum(t.panel)<.4;
   st.setProperty("--bg",t.bg);st.setProperty("--bar",t.bar);st.setProperty("--panel",t.panel);
   st.setProperty("--ink",dark?"#e8ecff":"#1d2b4a");
@@ -89,39 +103,132 @@ function applyTheme(t,save){
   st.setProperty("--soft",dark?mix(t.panel,t.bar,.25):mix(t.panel,t.bg,.55));
   st.setProperty("--btn1",mix(t.panel,"#ffffff",dark?.08:.65));
   st.setProperty("--btn2",mix(t.panel,t.bar,.3));
-  document.documentElement.style.colorScheme=dark?"dark":"light";
-  if(save){try{localStorage.setItem("orkutauradon-theme",JSON.stringify(t))}catch(e){}}
+  st.setProperty("--wall",validImg(t.wall)?'url("'+cssUrl(t.wall)+'")':"none");
+  st.colorScheme=dark?"dark":"light";
+}
+/* guarda o último visual do personagem para não piscar a cor errada ao abrir o site */
+var lastCache="";
+function cacheLook(handle,l){
+  var s=JSON.stringify({handle:handle,look:{bg:l.bg,bar:l.bar,panel:l.panel,wall:String(l.wall||"").indexOf("https://")===0?l.wall:""}});
+  if(s===lastCache) return;
+  lastCache=s;try{localStorage.setItem("orkutauradon-look",s)}catch(e){}
+}
+function readCache(){
+  try{
+    var c=JSON.parse(localStorage.getItem("orkutauradon-look")),t=c&&cleanTheme(c.look);
+    if(c&&c.handle&&t) return {handle:c.handle,look:{bg:t.bg,bar:t.bar,panel:t.panel,wall:validImg(c.look.wall)?c.look.wall:""}};
+  }catch(e){}
+  return null;
+}
+var previewLook=null;
+function activeLook(){
+  if(previewLook) return previewLook;
+  var m=me();
+  if(m){var l=lookOf(m);cacheLook(m.id,l);return l}
+  var c=readCache();
+  if(S.me&&!S.loaded.profiles&&c&&c.handle===S.me) return c.look;
+  return lookOf(null);
+}
+(function(){
+  var h0=null;try{h0=localStorage.getItem("orkutauradon-me")}catch(e){}
+  var c=readCache();
+  applyLook(c&&h0&&c.handle===h0?c.look:lookOf(null));
+})();
+
+/* papel de parede: mantém a proporção, no máximo 1920 px */
+function readWall(file){
+  return new Promise(function(res,rej){
+    var fr=new FileReader();
+    fr.onerror=function(){rej(new Error("read"))};
+    fr.onload=function(){
+      var img=new Image();
+      img.onerror=function(){rej(new Error("img"))};
+      img.onload=function(){
+        var s=Math.min(1,1920/Math.max(img.width,img.height)),w=Math.max(1,Math.round(img.width*s)),hh=Math.max(1,Math.round(img.height*s));
+        var c=document.createElement("canvas");c.width=w;c.height=hh;
+        var x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,w,hh);x.drawImage(img,0,0,w,hh);
+        res(c.toDataURL("image/jpeg",0.8));
+      };
+      img.src=fr.result;
+    };
+    fr.readAsDataURL(file);
+  });
+}
+/* editor de visual: presets, 3 cores e papel de parede. Mostra ao vivo na página. */
+function lookEditor(start,opts){
+  opts=opts||{};
+  var l={bg:start.bg,bar:start.bar,panel:start.panel,wall:start.wall||""},touched=false,inputs={},presetBtns=[];
+  var wallMsg=h("p",{class:"hint"});
+  function changed(){
+    touched=true;
+    previewLook={bg:l.bg,bar:l.bar,panel:l.panel,wall:l.wall};
+    applyLook(previewLook);sync();
+  }
+  function sync(){
+    THEMES.forEach(function(p,i){
+      var on=p[1].toLowerCase()===l.bg.toLowerCase()&&p[2].toLowerCase()===l.bar.toLowerCase()&&p[3].toLowerCase()===l.panel.toLowerCase();
+      presetBtns[i].setAttribute("aria-pressed",on?"true":"false");
+    });
+    ["bg","bar","panel"].forEach(function(k){inputs[k].value=l[k]});
+    wallMsg.textContent=l.wall?"Papel de parede escolhido. Ele aparece atrás de todo o site.":"Sem papel de parede.";
+    if(rm) rm.hidden=!l.wall;
+  }
+  var node=h("div",{class:"look"});
+  var grid=h("div",{class:"presets"});
+  THEMES.forEach(function(p,i){
+    var sw=h("i");sw.style.background="linear-gradient(90deg,"+p[2]+" 0 33%,"+p[1]+" 33% 66%,"+p[3]+" 66%)";
+    var b=h("button",{class:"preset",type:"button","aria-pressed":"false",on:{click:function(){l.bg=p[1];l.bar=p[2];l.panel=p[3];changed()}}},sw,h("span",{text:p[0]}));
+    presetBtns.push(b);grid.append(b);
+  });
+  node.append(grid);
+  [["bg","Fundo da página"],["bar","Barra de cima"],["panel","Caixas (onde ficam os recados)"]].forEach(function(f){
+    var inp=h("input",{type:"color",value:l[f[0]],"aria-label":f[1]});
+    inp.addEventListener("input",function(){l[f[0]]=inp.value;changed()});
+    inputs[f[0]]=inp;
+    node.append(h("label",{class:"cpick"},h("span",{text:f[1]}),inp));
+  });
+  var rm=null;
+  if(opts.wall!==false){
+    var file=h("input",{type:"file",id:"look-wall",accept:"image/*"});
+    rm=h("button",{class:"btn ghost small",type:"button",on:{click:function(){l.wall="";changed()}}},"Tirar papel de parede");
+    file.addEventListener("change",function(){
+      var f=file.files&&file.files[0];file.value="";if(!f) return;
+      readWall(f).then(function(d){l.wall=d;changed()}).catch(function(){toast("Não consegui abrir essa imagem. Tente outra.")});
+    });
+    node.append(h("div",{class:"field wallf"},h("label",{for:"look-wall",text:"Papel de parede"}),file,wallMsg,rm,
+      h("p",{class:"hint",text:"Use uma imagem grande (de preferência 1600 × 900 px ou mais). Ela fica fixa atrás das caixas."})));
+  }
+  sync();
+  return {
+    node:node,
+    touched:function(){return touched},
+    get:function(){return {bg:l.bg,bar:l.bar,panel:l.panel,wall:l.wall}}
+  };
 }
 function openSettings(){
-  var t=loadTheme(),inputs={};
-  var nodes=[h("p",{class:"hint",text:"Escolha as cores do site. A sua escolha fica salva neste aparelho."})];
-  var grid=h("div",{class:"presets"});
-  THEMES.forEach(function(p){
-    var i=h("i");i.style.background="linear-gradient(90deg,"+p[2]+" 0 33%,"+p[1]+" 33% 66%,"+p[3]+" 66%)";
-    var b=h("button",{class:"preset",type:"button","aria-pressed":"false",on:{click:function(){
-      t={bg:p[1],bar:p[2],panel:p[3]};applyTheme(t,true);
-      Object.keys(inputs).forEach(function(k){inputs[k].value=t[k]});
-    }}},i,h("span",{text:p[0]}));
-    grid.append(b);
+  var m=me(),ed=lookEditor(activeLook(),{wall:!!m});
+  var err=h("p",{class:"err",role:"alert",hidden:true});
+  var save=h("button",{class:"btn",type:"button"},m?"Salvar em @"+m.id:"Salvar neste aparelho");
+  save.addEventListener("click",function(){
+    var l=ed.get();err.hidden=true;
+    if(!m){saveLocalTheme(l);closeModal();toast("Cores salvas neste aparelho.");return}
+    save.disabled=true;
+    store.update("profiles",m.id,{theme:{bg:l.bg,bar:l.bar,panel:l.panel},wallpaper:l.wall})
+      .then(function(){closeModal();toast("Visual salvo em @"+m.id+".")})
+      .catch(function(x){err.textContent=writeMsg(x);err.hidden=false})
+      .then(function(){save.disabled=false});
   });
-  nodes.push(grid);
-  [["bg","Fundo da página"],["bar","Barra de cima"],["panel","Caixas (onde ficam os recados)"]].forEach(function(f){
-    var inp=h("input",{type:"color",value:t[f[0]],"aria-label":f[1]});
-    inp.addEventListener("input",function(){t[f[0]]=inp.value;applyTheme(t,true)});
-    inputs[f[0]]=inp;
-    nodes.push(h("label",{class:"cpick"},h("span",{text:f[1]}),inp));
-  });
-  if(me()) nodes.push(h("div",{class:"row"},
+  var nodes=[h("p",{class:"hint",text:m?"As cores e o papel de parede ficam salvos no personagem @"+m.id+" e aparecem sempre que você entrar com ele. Cada personagem pode ter o seu.":"Escolha as cores do site. Sem personagem, a escolha fica salva só neste aparelho."}),ed.node,err,h("div",{class:"row"},save)];
+  if(m) nodes.push(h("div",{class:"row",style:"margin-top:12px"},
     h("button",{class:"btn small",type:"button",on:{click:function(){openAuth("edit")}}},"Editar perfil"),
     h("button",{class:"btn small",type:"button",on:{click:function(){openAuth("pick")}}},"Trocar de personagem")));
-  openModal("Cores e configurações",nodes);
+  openModal("Cores e papel de parede",nodes);
 }
-applyTheme(loadTheme(),false);
 
 /* ---------- armazenamento (Supabase) ---------- */
 var BUCKET="media";
 var MAP={
-  profiles:{owner:"owner",name:"name",bio:"bio",avatar:"avatar",cover:"cover",verified:"verified",ring:"ring",ts:"ts"},
+  profiles:{owner:"owner",name:"name",bio:"bio",avatar:"avatar",cover:"cover",verified:"verified",ring:"ring",theme:"theme",wallpaper:"wallpaper",ts:"ts"},
   posts:{handle:"handle",text:"text",image:"image",images:"images",video:"video",color:"color",mood:"mood",community:"community_id",repostOf:"repost_of",ts:"ts",editedAt:"edited_at",likes:"likes",dislikes:"dislikes"},
   communities:{creator:"creator",name:"name",about:"about",avatar:"avatar",cover:"cover",ts:"ts"},
   community_members:{community:"community_id",handle:"handle",ts:"ts"},
@@ -132,7 +239,7 @@ var MAP={
   trends:{tag:"tag",note:"note",ts:"ts"}
 };
 var ORDER={notifs:300};
-var IMGF=["avatar","cover","image"];
+var IMGF=["avatar","cover","image","wallpaper"];
 function toRow(c,obj){
   var r={},m=MAP[c];
   for(var k in obj){if(m[k]!==undefined) r[m[k]]=obj[k]}
@@ -267,8 +374,8 @@ function makeSbStore(){
 var store=null,sb=null;
 var S={profiles:{},posts:[],trends:[],follows:[],notifs:[],replies:[],following:{},followerCount:{},followingCount:{},repliesBy:{},
   loaded:{},error:false,slow:false,me:null,view:"home",viewHandle:null,postId:null,replyTo:null,
-  feedTab:"all",profileTab:"posts",filter:null,filterLabel:"",editTrends:false,session:null,authReady:false,misconfig:false,started:false,askedCreate:false,viewSeen:0,peopleQ:"",composeColor:"",
-  composeMood:"",commQ:"",commMissing:false,communities:[],communitiesById:{},membersOf:{},postsIn:{},deposTo:{},depMissing:false};
+  feedTab:"all",profileTab:"perfil",filter:null,filterLabel:"",editTrends:false,session:null,authReady:false,misconfig:false,started:false,askedCreate:false,viewSeen:0,peopleQ:"",composeColor:"",
+  composeMood:"",commQ:"",commMissing:false,communities:[],communitiesById:{},membersOf:{},postsIn:{},deposTo:{},deposFrom:{},depoTab:"recv",depMissing:false};
 try{S.me=localStorage.getItem("orkutauradon-me")}catch(e){}
 function me(){return S.loaded.profiles&&S.me?S.profiles[S.me]||null:null}
 function isFollowing(hd){return !!(S.me&&S.following[S.me]&&S.following[S.me][hd])}
@@ -545,15 +652,15 @@ function buildNav(){
 }
 function goNav(id){
   if(!S.session&&id!=="home"){openAuth("signin");return}
-  if(id==="depo"){var dm=me();if(!dm){needAccount();return}S.viewHandle=dm.id;S.profileTab="depo";setView("profile",dm.id);return}
-  if(id==="profile"){var m=me();if(!m){needAccount();return}setView("profile",m.id);return}
+  if(id==="depo"){var dm=me();if(!dm){needAccount();return}S.viewHandle=dm.id;S.profileTab="depo";S.depoTab="recv";setView("profile",dm.id);return}
+  if(id==="profile"){var m=me();if(!m){needAccount();return}S.profileTab="perfil";setView("profile",m.id);return}
   if(id==="notifs"){if(!me()){needAccount();return}openNotifs();return}
   if(id==="home") S.filter=null;
   setView(id);
 }
 function openNotifs(){S.viewSeen=getSeen();setSeen(Date.now());setView("notifs")}
 function setView(v,handle){
-  if(v==="profile"&&S.viewHandle!==handle) S.profileTab="posts";
+  if(v==="profile"&&S.viewHandle!==handle){S.profileTab="perfil";S.depoTab="recv"}
   S.view=v;S.viewHandle=handle||null;window.scrollTo(0,0);render();
 }
 function openPost(id){
@@ -615,11 +722,15 @@ function renderHeader(){
 
 /* ---------- janela ---------- */
 function openModal(title,nodes){
+  if(previewLook){previewLook=null;applyLook(activeLook())}
   $("#mtitle").textContent=title;$("#mbody").replaceChildren.apply($("#mbody"),nodes);
   $("#modal").hidden=false;document.body.classList.add("noscroll");
   var f=$("#mbody").querySelector("input:not([type=file]),textarea,button");if(f)f.focus();
 }
-function closeModal(){$("#modal").hidden=true;document.body.classList.remove("noscroll")}
+function closeModal(){
+  $("#modal").hidden=true;document.body.classList.remove("noscroll");
+  previewLook=null;applyLook(activeLook());
+}
 function field(label,id,control,hint){return h("div",{class:"field"},h("label",{for:id,text:label}),control,hint?h("p",{class:"hint",text:hint}):null)}
 
 function authMsg(x){
@@ -724,34 +835,32 @@ function openAuth(mode){
 }
 
 function profileForm(edit){
-  var cur=edit?me():null,avatarData=null,coverData=null;
-  var pv=h("div",{class:"pv"});
+  var cur=edit?me():null,avatarData=null;
+  var pv=h("div",{class:"pvbig"});
   var err=h("p",{class:"err",role:"alert",hidden:true});
   var nameI=h("input",{type:"text",id:"f-name",maxlength:30,required:true,autocomplete:"off",value:cur?cur.name:"",placeholder:"Nome do personagem"});
   var handleI=h("input",{type:"text",id:"f-handle",maxlength:15,required:!edit,disabled:edit,autocomplete:"off",autocapitalize:"none",value:cur?cur.id:"",placeholder:"usuario"});
   var bioI=h("textarea",{id:"f-bio",rows:3,maxlength:160,placeholder:"Conte quem é seu personagem",text:cur?cur.bio||"":""});
   var avI=h("input",{type:"file",id:"f-avatar",accept:"image/*"});
-  var cvI=h("input",{type:"file",id:"f-cover",accept:"image/*"});
   var sub=h("button",{class:"btn",type:"submit"},edit?"Salvar":"Criar personagem");
   var ring=cur&&okColor(cur.ring)||"";
   var vI=h("input",{type:"checkbox",id:"f-verified"});vI.checked=!!(cur&&cur.verified);
   var ringPick=colorPicker(ring,function(c){ring=c;drawPreview()},"f-ring");
+  /* cada personagem começa com o visual padrão; ao editar, parte do que já tem */
+  var ed=lookEditor(edit?lookOf(cur):{bg:THEMES[0][1],bar:THEMES[0][2],panel:THEMES[0][3],wall:""});
 
   function drawPreview(){
     var p={name:nameI.value||"?",handle:handleI.value||(cur&&cur.id)||"?",avatar:avatarData||(cur&&cur.avatar)||"",ring:ring};
-    pv.replaceChildren(h("div",{class:"phead"},coverEl(coverData||(cur&&cur.cover)||""),avatarEl(p,52)),h("div",{class:"gap"}));
+    var a=avatarEl(p);a.classList.add("pbig");a.style.width="150px";
+    pv.replaceChildren(a);
   }
   drawPreview();
   nameI.addEventListener("input",drawPreview);
   handleI.addEventListener("input",function(){handleI.value=handleI.value.toLowerCase().replace(/[^a-z0-9_]/g,"");drawPreview()});
-  function pick(input,w,hh,set){
-    input.addEventListener("change",function(){
-      var f=input.files&&input.files[0];if(!f) return;
-      readImage(f,w,hh).then(function(d){set(d);drawPreview()}).catch(function(){showErr("Não consegui abrir essa imagem. Tente outra.")});
-    });
-  }
-  pick(avI,400,400,function(d){avatarData=d});
-  pick(cvI,1500,500,function(d){coverData=d});
+  avI.addEventListener("change",function(){
+    var f=avI.files&&avI.files[0];if(!f) return;
+    readImage(f,600,750).then(function(d){avatarData=d;drawPreview()}).catch(function(){showErr("Não consegui abrir essa imagem. Tente outra.")});
+  });
   function showErr(t){err.textContent=t;err.hidden=false}
 
   var form=h("form",null,
@@ -759,10 +868,10 @@ function profileForm(edit){
     field("Nome do personagem","f-name",nameI),
     field("Usuário","f-handle",h("div",{class:"at"},h("span",{text:"@"}),handleI),edit?"O @ não muda depois de criado.":"De 3 a 15 letras minúsculas, números ou _."),
     field("Bio","f-bio",bioI),
-    field("Foto de perfil","f-avatar",avI,"Tamanho recomendado: 400 × 400 px (proporção 1:1). Ela aparece redonda."),
-    field("Capa (banner)","f-cover",cvI,"Tamanho recomendado: 1500 × 500 px (proporção 3:1)."),
-    field("Cor do círculo da foto","f-ring-custom",ringPick,"A borda que fica em volta da foto."),
+    field("Foto de perfil","f-avatar",avI,"Ela aparece grande no perfil. Tamanho recomendado: 600 × 750 px (retrato, proporção 4:5)."),
+    field("Cor da borda da foto","f-ring-custom",ringPick,"A moldura que fica em volta da foto."),
     h("div",{class:"field"},h("label",{class:"ck",for:"f-verified"},vI,h("span",null,"Perfil verificado ",vbadge(16))),h("p",{class:"hint",text:"Mostra o selo azul ao lado do nome do personagem."})),
+    h("div",{class:"field"},h("label",{text:"Cores e papel de parede deste personagem"}),h("p",{class:"hint",text:"Quando você entrar com este personagem, o site inteiro fica com estas cores. Dá para ver ao vivo."}),ed.node),
     err,
     h("div",{class:"row"},sub)
   );
@@ -772,15 +881,19 @@ function profileForm(edit){
     if(name.length<2){showErr("Escreva o nome do personagem.");return}
     var handle=edit?cur.id:handleI.value;
     if(!edit&&!/^[a-z0-9_]{3,15}$/.test(handle)){showErr("O @ precisa ter de 3 a 15 letras minúsculas, números ou _.");return}
+    var look=ed.get();
     sub.disabled=true;
     var job;
     if(edit){
-      var patch={name:name,bio:bio,verified:vI.checked,ring:ring};if(avatarData)patch.avatar=avatarData;if(coverData)patch.cover=coverData;
+      var patch={name:name,bio:bio,verified:vI.checked,ring:ring};if(avatarData)patch.avatar=avatarData;
+      if(ed.touched()){patch.theme={bg:look.bg,bar:look.bar,panel:look.panel};patch.wallpaper=look.wall}
       job=store.update("profiles",handle,patch).then(function(){closeModal();toast("Perfil atualizado.")});
     }else{
       job=store.get("profiles",handle).then(function(ex){
         if(ex){showErr("Esse @ já existe. Escolha outro.");return}
-        return store.set("profiles",handle,{owner:S.session.user.id,name:name,bio:bio,avatar:avatarData||"",cover:coverData||"",verified:vI.checked,ring:ring,ts:Date.now()}).then(function(){login(handle,"Personagem criado! Já pode postar.")});
+        var row={owner:S.session.user.id,name:name,bio:bio,avatar:avatarData||"",verified:vI.checked,ring:ring,ts:Date.now()};
+        if(ed.touched()){row.theme={bg:look.bg,bar:look.bar,panel:look.panel};if(look.wall) row.wallpaper=look.wall}
+        return store.set("profiles",handle,row).then(function(){login(handle,"Personagem criado! Já pode postar.")});
       });
     }
     job.catch(function(ex){showErr(writeMsg(ex))}).then(function(){sub.disabled=false});
@@ -1103,7 +1216,7 @@ function renderHome(){
   showSec(home,S.view==="home");
   if(S.view!=="home") return;
   $("#welcome").hidden=!(S.authReady&&!m&&(!S.session||ready));
-  $("#welcome-text").textContent=S.session?"Crie o personagem que vai postar, com foto e capa, e comece a brincar.":"Entre com seu e-mail e senha, ou crie uma conta, para ver o feed e postar com seu personagem.";
+  $("#welcome-text").textContent=S.session?"Crie o personagem que vai postar, com foto e cores, e comece a brincar.":"Entre com seu e-mail e senha, ou crie uma conta, para ver o feed e postar com seu personagem.";
   $("#w-create").textContent=S.session?"Criar personagem":"Criar conta";
   $("#w-login").hidden=!!S.session;
   var fol=m&&S.feedTab==="following";
@@ -1169,6 +1282,7 @@ function renderPostView(){
 /* ---------- depoimentos ---------- */
 function deposOf(hd){return S.deposTo[hd]||[]}
 function pendingDepos(){var m=me();return m?deposOf(m.id).filter(function(d){return !d.approved}).length:0}
+/* depoimento recebido (quem escreveu aparece em cima) */
 function depoEl(d,isRecipient){
   var a=authorOf(d.from),mineAuthor=S.me&&d.from===S.me,acts=[];
   if(isRecipient&&!d.approved){
@@ -1181,6 +1295,15 @@ function depoEl(d,isRecipient){
     h("header",null,h("button",{class:"namebtn",type:"button",on:{click:function(){setView("profile",d.from)}}},a.name,badgeIf(a,15)),h("span",{class:"time"},"· "+ago(d.ts))),
     h("p",{class:"text"},d.text),
     acts.length?h("div",{class:"actions"},acts):null));
+}
+/* depoimento escrito (quem recebeu aparece em cima) */
+function depoSentEl(d){
+  var to=authorOf(d.to),mineAuthor=S.me&&d.from===S.me;
+  return h("div",{class:"depo"},avBtn(to,48),h("div",{class:"body"},
+    h("header",null,h("span",{class:"time"},"para"),h("button",{class:"namebtn",type:"button",on:{click:function(){setView("profile",d.to)}}},to.name,badgeIf(to,15)),h("span",{class:"time"},"· "+ago(d.ts)),
+      d.approved?null:h("span",{class:"pending"},"aguardando aprovação")),
+    h("p",{class:"text"},d.text),
+    mineAuthor?h("div",{class:"actions"},delBtn(function(){store.del("depoimentos",d.id).catch(writeError)})):null));
 }
 var depoForms={};
 function depoForm(p){
@@ -1198,69 +1321,119 @@ function depoForm(p){
   depoForms[p.id]=h("div",null,h("div",{class:"mwrap"},ta),h("div",{class:"composer-foot"},sub,cnt));
   return depoForms[p.id];
 }
+/* aba de depoimentos: "Meus depoimentos" e "Depoimentos que escrevi" */
 function renderDepos(el,p,mine){
   if(S.depMissing){el.replaceChildren(feedMessage("Os depoimentos ainda não estão ativados. Rode o arquivo schema.sql no SQL Editor do Supabase e recarregue a página."));return}
   if(!S.loaded.depoimentos){el.replaceChildren(feedMessage("Carregando…"));return}
-  var all=deposOf(p.id),ok=all.filter(function(d){return d.approved}),pend=all.filter(function(d){return !d.approved});
-  var nodes=[];
-  if(!mine&&me()){
-    var wait=pend.filter(function(d){return d.from===S.me}).length;
-    nodes.push(h("div",{class:"card"},h("h2",null,"Escrever depoimento para "+p.name),
-      h("p",{class:"hint",text:"O depoimento só aparece no perfil depois que "+p.name+" aceitar."+(wait?" Você tem "+wait+" aguardando aprovação.":"")}),depoForm(p)));
+  var sent=S.depoTab==="sent",first=p.name.split(" ")[0];
+  function tabBtn(key,label){
+    var on=(key==="sent")===sent;
+    return h("button",{class:"btn small"+(on?"":" ghost"),type:"button","aria-pressed":on?"true":"false",on:{click:function(){S.depoTab=key;render()}}},label);
   }
-  if(mine&&pend.length) nodes.push(h("div",{class:"card"},h("h2",null,"Aguardando a sua aprovação ("+pend.length+")"),pend.map(function(d){return depoEl(d,true)})));
-  nodes.push(h("div",{class:"card"},h("h2",null,"Depoimentos ("+ok.length+")"),
-    ok.length?ok.map(function(d){return depoEl(d,mine)}):h("p",{class:"empty",text:mine?"Você ainda não recebeu depoimentos. Peça para uma amiga escrever um!":"Ainda não tem depoimentos aqui. Escreva o primeiro!"})));
+  var head=h("div",{class:"card"},
+    h("h2",null,"Depoimentos de "+p.name),
+    h("div",{class:"seg dtabs",role:"group","aria-label":"Tipo de depoimentos"},
+      tabBtn("recv",mine?"Meus depoimentos":"Depoimentos recebidos"),
+      tabBtn("sent",mine?"Depoimentos que escrevi":"Depoimentos que "+first+" escreveu")));
+  var nodes=[head];
+  if(!sent){
+    var all=deposOf(p.id),ok=all.filter(function(d){return d.approved}),pend=all.filter(function(d){return !d.approved});
+    if(!mine&&me()){
+      var wait=pend.filter(function(d){return d.from===S.me}).length;
+      nodes.push(h("div",{class:"card"},h("h2",null,"Escrever depoimento para "+p.name),
+        h("p",{class:"hint",text:"O depoimento só aparece no perfil depois que "+p.name+" aceitar."+(wait?" Você tem "+wait+" aguardando aprovação.":"")}),depoForm(p)));
+    }
+    if(mine&&pend.length) nodes.push(h("div",{class:"card"},h("h2",null,"Aguardando a sua aprovação ("+pend.length+")"),pend.map(function(d){return depoEl(d,true)})));
+    nodes.push(h("div",{class:"card"},h("h2",null,(mine?"Meus depoimentos":"Depoimentos recebidos")+" ("+ok.length+")"),
+      ok.length?ok.map(function(d){return depoEl(d,mine)}):h("p",{class:"empty",text:mine?"Você ainda não recebeu depoimentos. Peça para uma amiga escrever um!":"Ainda não tem depoimentos aqui. Escreva o primeiro!"})));
+  }else{
+    var list=(S.deposFrom[p.id]||[]).filter(function(d){return d.approved||(S.me&&d.from===S.me)});
+    nodes.push(h("div",{class:"card"},h("h2",null,(mine?"Depoimentos que escrevi":"Depoimentos que "+first+" escreveu")+" ("+list.length+")"),
+      list.length?list.map(depoSentEl):h("p",{class:"empty",text:mine?"Você ainda não escreveu nenhum depoimento. Abra o perfil de uma amiga, vá em Depoimentos e escreva o primeiro!":first+" ainda não escreveu depoimentos."})));
+  }
   el.replaceChildren.apply(el,nodes);
 }
 
-/* ---------- perfil ---------- */
+/* ---------- perfil (estilo Orkut: foto grande + menu à esquerda) ---------- */
+var PTABS=[["perfil","Perfil","user"],["posts","Recados","pencil"],["fotos","Fotos","image"],["videos","Vídeos","video"],["depo","Depoimentos","star"],["likes","Curtidas","heart"]];
+function hasVideo(p){return typeof p.video==="string"&&p.video.indexOf("https://")===0}
+function boxGrid(list,go){
+  return h("div",{class:"ogrid"},list.map(function(x){return fitem(x.node,x.label,function(){go(x)})}));
+}
 function renderProfile(){
   var box=$("#pview");
   showSec(box,S.view==="profile");
   if(S.view!=="profile") return;
-  var p=S.profiles[S.viewHandle],card=$("#pcard"),pfeed=$("#pfeed");
-  var ptabs=$("#ptabs");
-  if(!ptabs){
-    ptabs=h("div",{class:"seg",id:"ptabs"},
-      h("button",{class:"btn small",type:"button",id:"ptab-posts",on:{click:function(){S.profileTab="posts";renderProfile()}}},"Recados"),
-      h("button",{class:"btn small ghost",type:"button",id:"ptab-likes",on:{click:function(){S.profileTab="likes";renderProfile()}}},"Curtidas"),
-      h("button",{class:"btn small ghost",type:"button",id:"ptab-depo",on:{click:function(){S.profileTab="depo";renderProfile()}}},"Depoimentos")
-    );
-    box.insertBefore(ptabs,pfeed);
-  }
-  if(!S.loaded.profiles){ptabs.hidden=true;card.replaceChildren(h("p",{class:"empty",text:"Carregando…"}));pfeed.replaceChildren();return}
-  if(!p){ptabs.hidden=true;card.replaceChildren(h("p",{class:"empty",text:"Essa conta não existe."}));pfeed.replaceChildren();return}
+  var side=$("#pside"),main=$("#pmain");
+  if(!S.loaded.profiles){side.replaceChildren();main.replaceChildren(h("div",{class:"card"},h("p",{class:"empty",text:"Carregando…"})));return}
+  var p=S.profiles[S.viewHandle];
+  if(!p){side.replaceChildren();main.replaceChildren(h("div",{class:"card"},h("p",{class:"empty",text:"Essa conta não existe."})));return}
+  var mine=!!(me()&&me().id===p.id),tab=S.profileTab,first=p.name.split(" ")[0];
   var posts=S.posts.filter(function(x){return x.handle===p.id&&!x.community});
+  var photos=[];posts.forEach(function(x){postPhotos(x).forEach(function(src){photos.push(src)})});
+  var vids=posts.filter(hasVideo);
   var likedPosts=S.posts.filter(function(x){
     return (x.likes||[]).indexOf(p.id)>=0&&(!x.community||isMember(x.community,S.me));
   });
   var stars=posts.reduce(function(n,x){return n+(x.likes||[]).length},0);
-  var mine=me()&&me().id===p.id;
-  ptabs.hidden=false;
-  var onLikes=S.profileTab==="likes",onDepo=S.profileTab==="depo";
-  [["posts",!onLikes&&!onDepo],["likes",onLikes],["depo",onDepo]].forEach(function(t){
-    $("#ptab-"+t[0]).classList.toggle("ghost",!t[1]);$("#ptab-"+t[0]).setAttribute("aria-pressed",t[1]?"true":"false");
-  });
-  card.replaceChildren(
-    h("div",{class:"phead"},coverEl(p.cover),avatarEl(p,68)),
-    h("div",{class:"pbar"},mine?h("button",{class:"btn blue small",type:"button",on:{click:function(){openAuth("edit")}}},"Editar perfil"):followBtn(p.id,true)),
-    h("div",{class:"pinfo"},
-      h("h2",null,p.name,badgeIf(p,22)),h("div",{class:"handle"},"@"+p.id),
-      p.bio?h("p",{class:"bio"},rich(p.bio)):null,
-      h("div",{class:"stats"},
-        h("span",null,h("b",null,String(S.followingCount[p.id]||0))," amigos"),
-        h("span",null,h("b",null,String(S.followerCount[p.id]||0))," fãs"),
-        h("span",null,h("b",null,String(posts.length))," recados"),
-        h("span",null,h("b",null,String(stars))," estrelas"))
-    )
-  );
-  if(onDepo){renderDepos(pfeed,p,mine)}
-  else if(onLikes){
-    fillFeed(pfeed,likedPosts,mine?"Você ainda não curtiu nenhuma publicação.":"Esse personagem ainda não curtiu nenhuma publicação.");
+
+  /* coluna da esquerda: foto grande + menu */
+  var big=avatarEl(p);big.classList.add("pbig");
+  var photoNode=validImg(p.avatar)?h("button",{class:"avbtn",type:"button","aria-label":"Ampliar a foto de "+p.name,on:{click:function(){openLightbox([p.avatar],0)}}},big):big;
+  var menu=h("nav",{class:"card side pmenu","aria-label":"Menu do perfil"},PTABS.map(function(t){
+    return h("button",{class:"navbtn",type:"button","data-ptab":t[0],"aria-current":tab===t[0]?"page":null,on:{click:function(){S.profileTab=t[0];render()}}},ico(t[2],18),h("span",{text:t[1]}));
+  }));
+  side.replaceChildren(
+    h("div",{class:"card pphoto"},
+      photoNode,
+      h("div",{class:"pname"},p.name,badgeIf(p,15)),
+      h("div",{class:"handle"},"@"+p.id),
+      h("div",{class:"pact"},mine?h("button",{class:"btn small",type:"button",on:{click:function(){openAuth("edit")}}},"Editar perfil"):followBtn(p.id,true))),
+    menu);
+
+  /* cabeçalho: nome + números */
+  var head=h("div",{class:"card ohead"},
+    h("h1",null,p.name,badgeIf(p,20)),
+    h("div",{class:"hstats"},
+      statEl("✏️","recados",posts.length),statEl("📷","fotos",photos.length),statEl("🎬","vídeos",vids.length),
+      statEl("🤝","amigos",S.followingCount[p.id]||0),statEl("⭐","fãs",S.followerCount[p.id]||0),statEl("🌟","estrelas",stars)));
+  var nodes=[head];
+
+  if(tab==="perfil"){
+    var since=p.ts?new Date(p.ts).toLocaleDateString("pt-BR",{day:"numeric",month:"long",year:"numeric"}):"";
+    var rows=[["Usuário","@"+p.id]];
+    if(since) rows.push(["Na rede desde",since]);
+    rows.push(["Quem sou eu",p.bio?rich(p.bio):"—"]);
+    head.append(h("div",{class:"otab"},"perfil"),
+      h("div",{class:"otable"},rows.map(function(r){return h("div",{class:"orow"},h("span",{class:"ol"},r[0]+": "),h("span",{class:"ov"},r[1]))})));
+
+    var fr=Object.keys(S.following[p.id]||{}).map(function(k){return S.profiles[k]}).filter(Boolean);
+    nodes.push(h("section",{class:"card obox","aria-label":"Amigos"},
+      h("h2",null,mine?"Meus amigos":"Amigos de "+first,h("span",{class:"n",text:" ("+fr.length+")"})),
+      fr.length?boxGrid(fr.slice(0,8).map(function(x){return {node:avatarEl(x),label:x.name,id:x.id}}),function(x){setView("profile",x.id)}):h("p",{class:"hint ctr",text:mine?"Você ainda não adicionou ninguém. Veja a página Amigos.":first+" ainda não adicionou amigos."}),
+      mine?h("div",{class:"flinks ctr"},h("button",{type:"button",on:{click:function(){setView("people")}}},"ver todos"),h("button",{type:"button",on:{click:function(){setView("people")}}},"encontrar mais amigos »")):null));
+
+    var cms=S.communities.filter(function(c){return isMember(c.id,p.id)});
+    nodes.push(h("section",{class:"card obox","aria-label":"Comunidades"},
+      h("h2",null,mine?"Minhas comunidades":"Comunidades de "+first,h("span",{class:"n",text:" ("+cms.length+")"})),
+      cms.length?boxGrid(cms.slice(0,8).map(function(c){return {node:cavEl(c),label:c.name,id:c.id}}),function(x){setView("community",x.id)}):h("p",{class:"hint ctr",text:mine?"Você ainda não participa de nenhuma comunidade.":first+" ainda não participa de comunidades."}),
+      mine?h("div",{class:"flinks ctr"},h("button",{type:"button",on:{click:function(){setView("communities")}}},"ver todas")):null));
+  }else if(tab==="fotos"){
+    nodes.push(h("section",{class:"card"},h("h2",null,"Fotos ("+photos.length+")"),
+      photos.length?h("div",{class:"pgal"},photos.map(function(src,i){
+        return h("button",{class:"pgal-i",type:"button","aria-label":"Ampliar foto "+(i+1),on:{click:function(){openLightbox(photos,i)}}},h("img",{src:src,alt:"",loading:"lazy"}));
+      })):h("p",{class:"empty",text:mine?"Você ainda não postou fotos.":first+" ainda não postou fotos."})));
+  }else if(tab==="videos"){
+    nodes.push(h("section",{class:"card"},h("h2",null,"Vídeos ("+vids.length+")"),
+      vids.length?h("div",{class:"vgal"},vids.map(function(x){return h("video",{class:"pvid",src:x.video,controls:true,playsinline:true,preload:"metadata"})})):h("p",{class:"empty",text:mine?"Você ainda não postou vídeos.":first+" ainda não postou vídeos."})));
+  }else if(tab==="depo"){
+    var dbox=h("div",{class:"stack"});renderDepos(dbox,p,mine);nodes.push(dbox);
+  }else if(tab==="likes"){
+    var lf=h("div",{class:"feed"});fillFeed(lf,likedPosts,mine?"Você ainda não curtiu nenhuma publicação.":"Esse personagem ainda não curtiu nenhuma publicação.");nodes.push(lf);
   }else{
-    fillFeed(pfeed,posts,mine?"Você ainda não postou nada.":"Esse personagem ainda não postou.");
+    var pf=h("div",{class:"feed"});fillFeed(pf,posts,mine?"Você ainda não postou nada.":"Esse personagem ainda não postou.");nodes.push(pf);
   }
+  main.replaceChildren.apply(main,nodes);
 }
 
 /* ---------- pessoas ---------- */
@@ -1590,6 +1763,7 @@ function renderBuddy(){
 
 /* ---------- renderização ---------- */
 function render(){
+  applyLook(activeLook());
   document.body.setAttribute("data-view",S.view);
   renderHeader();renderNav();renderSide();renderBoxes();renderHero();renderBuddy();renderComposer();renderHome();renderPostView();renderProfile();renderPeople();renderCommunities();renderCommunity();renderNotifs();renderTrends();
   $("#notice").hidden=!S.misconfig;
@@ -1616,8 +1790,11 @@ function derive(){
   raw.community_members.forEach(function(m){if(S.communitiesById[m.community]) (S.membersOf[m.community]=S.membersOf[m.community]||{})[m.handle]=1});
   S.postsIn={};
   S.posts.forEach(function(p){if(p.community&&S.communitiesById[p.community]) (S.postsIn[p.community]=S.postsIn[p.community]||[]).push(p)});
-  S.deposTo={};
-  raw.depoimentos.slice().sort(function(a,b){return b.ts-a.ts}).forEach(function(d){(S.deposTo[d.to]=S.deposTo[d.to]||[]).push(d)});
+  S.deposTo={};S.deposFrom={};
+  raw.depoimentos.slice().sort(function(a,b){return b.ts-a.ts}).forEach(function(d){
+    (S.deposTo[d.to]=S.deposTo[d.to]||[]).push(d);
+    (S.deposFrom[d.from]=S.deposFrom[d.from]||[]).push(d);
+  });
   S.notifs=raw.notifs.slice().sort(function(a,b){return b.ts-a.ts});
   S.repliesBy={};
   raw.replies.slice().sort(function(a,b){return a.ts-b.ts}).forEach(function(r){(S.repliesBy[r.postId]=S.repliesBy[r.postId]||[]).push(r)});

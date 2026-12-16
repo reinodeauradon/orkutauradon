@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>orkutauradon</title>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&display=swap">
-  <link rel="stylesheet" href="style.css?v=1">
+  <link rel="stylesheet" href="style.css?v=2">
 </head>
 <body>
 <div class="app">
@@ -34,7 +34,7 @@
 
         <div class="card welcome" id="welcome" hidden>
           <h2>Bem-vindo ao orkutauradon</h2>
-          <p id="welcome-text">Crie a conta do seu personagem, escolha uma foto e uma capa e comece a deixar recados.</p>
+          <p id="welcome-text">Crie a conta do seu personagem, escolha uma foto e as suas cores e comece a deixar recados.</p>
           <div class="row">
             <button class="btn" type="button" id="w-create">Criar conta</button>
             <button class="btn ghost" type="button" id="w-login">Entrar</button>
@@ -81,8 +81,10 @@
       </section>
 
       <section id="pview" class="stack" style="display:none" aria-label="Perfil">
-        <div class="card pcard" id="pcard"></div>
-        <div class="feed" id="pfeed"></div>
+        <div class="pgrid">
+          <aside class="pside" id="pside" aria-label="Foto e menu do perfil"></aside>
+          <div class="pmain" id="pmain"></div>
+        </div>
       </section>
 
       <section id="peopleview" class="stack" style="display:none" aria-label="Amigos">
@@ -189,6 +191,6 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
 <script src="config.js"></script>
-<script src="app.js?v=1"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>
