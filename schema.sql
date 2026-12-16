@@ -18,6 +18,7 @@ create table if not exists public.profiles (
 -- cores e papel de parede de cada personagem (pode rodar de novo sem problema)
 alter table public.profiles add column if not exists theme     jsonb;
 alter table public.profiles add column if not exists wallpaper text;
+alter table public.profiles add column if not exists relationship text;
 
 create table if not exists public.communities (
   id      text primary key,

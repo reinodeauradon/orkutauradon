@@ -62,7 +62,7 @@ function writeMsg(e){
   var c=String((e&&e.code)||""),m=String((e&&e.message)||"");
   if(c==="42501"||/row-level security|permission/i.test(m)) return "Sua conta não tem permissão para fazer isso.";
   if(c==="23505") return "Esse @ já existe. Escolha outro.";
-  if(/theme|wallpaper/i.test(m)) return "O banco ainda não tem as cores por personagem. Rode o arquivo schema.sql no Supabase.";
+  if(/theme|wallpaper|relationship/i.test(m)) return "O banco ainda não tem as colunas novas do perfil. Rode o arquivo schema.sql no Supabase.";
   if(/depoimentos/i.test(m)) return "O banco ainda não tem os depoimentos. Rode o arquivo schema.sql no Supabase.";
   if(/images|video|edited_at/i.test(m)) return "O banco ainda não tem a atualização 3. Rode o arquivo schema.sql no Supabase.";
   if(/schema cache|mood|community_id|communit/i.test(m)||c==="PGRST204"||c==="PGRST205"||c==="42703") return "O banco ainda não tem a atualização 2. Rode o arquivo schema.sql no Supabase.";
@@ -228,7 +228,7 @@ function openSettings(){
 /* ---------- armazenamento (Supabase) ---------- */
 var BUCKET="media";
 var MAP={
-  profiles:{owner:"owner",name:"name",bio:"bio",avatar:"avatar",cover:"cover",verified:"verified",ring:"ring",theme:"theme",wallpaper:"wallpaper",ts:"ts"},
+  profiles:{owner:"owner",name:"name",bio:"bio",avatar:"avatar",cover:"cover",verified:"verified",ring:"ring",theme:"theme",wallpaper:"wallpaper",relationship:"relationship",ts:"ts"},
   posts:{handle:"handle",text:"text",image:"image",images:"images",video:"video",color:"color",mood:"mood",community:"community_id",repostOf:"repost_of",ts:"ts",editedAt:"edited_at",likes:"likes",dislikes:"dislikes"},
   communities:{creator:"creator",name:"name",about:"about",avatar:"avatar",cover:"cover",ts:"ts"},
   community_members:{community:"community_id",handle:"handle",ts:"ts"},
@@ -834,6 +834,7 @@ function openAuth(mode){
   }
 }
 
+var RELS=["Solteiro(a)","Namorando","Casado(a)","Enrolado(a)","Relacionamento aberto","Divorciado(a)","Viúvo(a)"];
 function profileForm(edit){
   var cur=edit?me():null,avatarData=null;
   var pv=h("div",{class:"pvbig"});
@@ -842,6 +843,8 @@ function profileForm(edit){
   var handleI=h("input",{type:"text",id:"f-handle",maxlength:15,required:!edit,disabled:edit,autocomplete:"off",autocapitalize:"none",value:cur?cur.id:"",placeholder:"usuario"});
   var bioI=h("textarea",{id:"f-bio",rows:3,maxlength:160,placeholder:"Conte quem é seu personagem",text:cur?cur.bio||"":""});
   var avI=h("input",{type:"file",id:"f-avatar",accept:"image/*"});
+  var relI=h("select",{id:"f-rel"},h("option",{value:""},"Não informar"),RELS.map(function(r){return h("option",{value:r},r)}));
+  relI.value=cur&&cur.relationship||"";
   var sub=h("button",{class:"btn",type:"submit"},edit?"Salvar":"Criar personagem");
   var ring=cur&&okColor(cur.ring)||"";
   var vI=h("input",{type:"checkbox",id:"f-verified"});vI.checked=!!(cur&&cur.verified);
@@ -868,6 +871,7 @@ function profileForm(edit){
     field("Nome do personagem","f-name",nameI),
     field("Usuário","f-handle",h("div",{class:"at"},h("span",{text:"@"}),handleI),edit?"O @ não muda depois de criado.":"De 3 a 15 letras minúsculas, números ou _."),
     field("Bio","f-bio",bioI),
+    field("Relacionamento","f-rel",relI),
     field("Foto de perfil","f-avatar",avI,"Ela aparece grande no perfil. Tamanho recomendado: 600 × 750 px (retrato, proporção 4:5)."),
     field("Cor da borda da foto","f-ring-custom",ringPick,"A moldura que fica em volta da foto."),
     h("div",{class:"field"},h("label",{class:"ck",for:"f-verified"},vI,h("span",null,"Perfil verificado ",vbadge(16))),h("p",{class:"hint",text:"Mostra o selo azul ao lado do nome do personagem."})),
@@ -887,11 +891,13 @@ function profileForm(edit){
     if(edit){
       var patch={name:name,bio:bio,verified:vI.checked,ring:ring};if(avatarData)patch.avatar=avatarData;
       if(ed.touched()){patch.theme={bg:look.bg,bar:look.bar,panel:look.panel};patch.wallpaper=look.wall}
+      if(relI.value!==(cur.relationship||"")) patch.relationship=relI.value;
       job=store.update("profiles",handle,patch).then(function(){closeModal();toast("Perfil atualizado.")});
     }else{
       job=store.get("profiles",handle).then(function(ex){
         if(ex){showErr("Esse @ já existe. Escolha outro.");return}
         var row={owner:S.session.user.id,name:name,bio:bio,avatar:avatarData||"",verified:vI.checked,ring:ring,ts:Date.now()};
+        if(relI.value) row.relationship=relI.value;
         if(ed.touched()){row.theme={bg:look.bg,bar:look.bar,panel:look.panel};if(look.wall) row.wallpaper=look.wall}
         return store.set("profiles",handle,row).then(function(){login(handle,"Personagem criado! Já pode postar.")});
       });
@@ -1375,7 +1381,6 @@ function renderProfile(){
   var likedPosts=S.posts.filter(function(x){
     return (x.likes||[]).indexOf(p.id)>=0&&(!x.community||isMember(x.community,S.me));
   });
-  var stars=posts.reduce(function(n,x){return n+(x.likes||[]).length},0);
 
   /* coluna da esquerda: foto grande + menu */
   var big=avatarEl(p);big.classList.add("pbig");
@@ -1396,13 +1401,12 @@ function renderProfile(){
     h("h1",null,p.name,badgeIf(p,20)),
     h("div",{class:"hstats"},
       statEl("✏️","recados",posts.length),statEl("📷","fotos",photos.length),statEl("🎬","vídeos",vids.length),
-      statEl("🤝","amigos",S.followingCount[p.id]||0),statEl("⭐","fãs",S.followerCount[p.id]||0),statEl("🌟","estrelas",stars)));
+      statEl("⭐","fãs",S.followerCount[p.id]||0)));
   var nodes=[head];
 
   if(tab==="perfil"){
-    var since=p.ts?new Date(p.ts).toLocaleDateString("pt-BR",{day:"numeric",month:"long",year:"numeric"}):"";
     var rows=[["Usuário","@"+p.id]];
-    if(since) rows.push(["Na rede desde",since]);
+    if(p.relationship) rows.push(["Relacionamento",p.relationship]);
     rows.push(["Quem sou eu",p.bio?rich(p.bio):"—"]);
     head.append(h("div",{class:"otab"},"perfil"),
       h("div",{class:"otable"},rows.map(function(r){return h("div",{class:"orow"},h("span",{class:"ol"},r[0]+": "),h("span",{class:"ov"},r[1]))})));

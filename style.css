@@ -328,3 +328,4 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;ba
   .pmenu .navbtn[aria-current=page]{background:var(--soft);border-radius:4px}
   .ogrid{gap:10px 8px}
 }
+select{width:100%;border:1px solid var(--line);border-radius:3px;padding:7px 9px;background:#fff;color:#222}
