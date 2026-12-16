@@ -1544,6 +1544,21 @@ function renderProfile(){
       h("h2",null,mine?"Minhas comunidades":"Comunidades de "+first,h("span",{class:"n",text:" ("+cms.length+")"})),
       cms.length?boxGrid(cms.slice(0,8).map(function(c){return {node:cavEl(c),label:c.name,id:c.id}}),function(x){setView("community",x.id)}):h("p",{class:"hint ctr",text:mine?"Você ainda não participa de nenhuma comunidade.":first+" ainda não participa de comunidades."}),
       mine?h("div",{class:"flinks ctr"},h("button",{type:"button",on:{click:function(){setView("communities")}}},"ver todas")):null));
+
+    /* depoimentos: os 3 mais recentes já aceitos, logo abaixo das comunidades */
+    var dOk=deposOf(p.id).filter(function(d){return d.approved});
+    function goDepoTab(){S.profileTab="depo";S.depoTab="recv";render()}
+    var dKids=[h("h2",null,mine?"Meus depoimentos":"Depoimentos de "+first,h("span",{class:"n",text:" ("+dOk.length+")"}))];
+    if(S.depMissing){
+      dKids.push(h("p",{class:"hint ctr",text:"Os depoimentos ainda não estão ativados."}));
+    }else if(!S.loaded.depoimentos){
+      dKids.push(h("p",{class:"hint ctr",text:"Carregando…"}));
+    }else{
+      if(dOk.length) dKids.push(h("div",null,dOk.slice(0,3).map(function(d){return depoEl(d,false)})));
+      else dKids.push(h("p",{class:"hint ctr",text:mine?"Você ainda não recebeu depoimentos.":first+" ainda não recebeu depoimentos. Escreva o primeiro!"}));
+      dKids.push(h("div",{class:"flinks ctr"},h("button",{type:"button",on:{click:goDepoTab}},dOk.length>3?"ver todos":(mine?"ver meus depoimentos":"escrever depoimento"))));
+    }
+    nodes.push(h.apply(null,["section",{class:"card obox","aria-label":"Depoimentos"}].concat(dKids)));
   }else if(tab==="fotos"){
     nodes.push(h("section",{class:"card"},h("h2",null,"Fotos ("+photos.length+")"),
       photos.length?h("div",{class:"pgal"},photos.map(function(src,i){
