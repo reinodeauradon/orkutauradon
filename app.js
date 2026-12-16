@@ -1789,7 +1789,7 @@ function renderSide(){
 }
 function fitem(node,label,go){return h("button",{class:"fitem",type:"button",on:{click:go}},node,h("span",{text:label}))}
 function renderBoxes(){
-  var fb=$("#friendsbox"),cb=$("#commbox"),m=me();
+  var fb=$("#friendsbox"),cb=$("#commbox"),m=me();renderDepoBox();
   if(!m||!S.loaded.profiles){
     fb.replaceChildren(h("h2",null,"meus amigos"),h("p",{class:"hint",text:S.session?"Carregando…":"Entre para ver seus amigos."}));
     cb.replaceChildren(h("h2",null,"minhas comunidades"),h("p",{class:"hint",text:S.session?"Carregando…":"Entre para ver suas comunidades."}));
@@ -1805,6 +1805,32 @@ function renderBoxes(){
     h("h2",null,"minhas comunidades ("+mine.length+")"),
     mine.length?h("div",{class:"fgrid c2"},mine.slice(0,6).map(function(c){return fitem(cavEl(c),c.name,function(){setView("community",c.id)})})):h("p",{class:"hint",text:"Você ainda não participa de nenhuma comunidade."}),
     h("div",{class:"flinks"},h("button",{type:"button",on:{click:function(){setView("communities")}}},"ver todas")));
+}
+/* caixa "depoimentos" da coluna da direita: os 3 mais recentes já aceitos + aviso de pendentes */
+function renderDepoBox(){
+  var db=$("#depobox"),m=me();
+  if(!db) return;
+  if(!m||!S.loaded.profiles){
+    db.replaceChildren(h("h2",null,"depoimentos"),h("p",{class:"hint",text:S.session?"Carregando…":"Entre para ver seus depoimentos."}));
+    return;
+  }
+  if(S.depMissing){db.replaceChildren(h("h2",null,"depoimentos"),h("p",{class:"hint",text:"Os depoimentos ainda não estão ativados."}));return}
+  if(!S.loaded.depoimentos){db.replaceChildren(h("h2",null,"depoimentos"),h("p",{class:"hint",text:"Carregando…"}));return}
+  var all=deposOf(m.id),ok=all.filter(function(d){return d.approved}),pend=all.length-ok.length;
+  function goDepo(){S.profileTab="depo";S.depoTab="recv";setView("profile",m.id);S.profileTab="depo";render()}
+  var kids=[h("h2",null,"depoimentos ("+ok.length+")")];
+  if(pend) kids.push(h("p",{class:"hint"},h("button",{class:"linkbtn",type:"button",on:{click:goDepo}},"Você tem "+pend+(pend>1?" depoimentos aguardando aprovação":" depoimento aguardando aprovação"))));
+  if(ok.length){
+    kids.push(h("div",{class:"dmini"},ok.slice(0,3).map(function(d){
+      var a=authorOf(d.from);
+      return h("div",{class:"dm"},
+        h("button",{class:"namebtn",type:"button",on:{click:function(){setView("profile",d.from)}}},a.name),
+        h("span",{class:"time"}," · "+ago(d.ts)),
+        h("p",{class:"text"},d.text.length>110?d.text.slice(0,110)+"…":d.text));
+    })));
+  }else kids.push(h("p",{class:"hint",text:"Você ainda não recebeu depoimentos."}));
+  kids.push(h("div",{class:"flinks"},h("button",{type:"button",on:{click:goDepo}},"ver todos")));
+  db.replaceChildren.apply(db,kids);
 }
 function renderBuddy(){
   var box=$("#buddyview");

@@ -335,3 +335,13 @@ select{width:100%;border:1px solid var(--line);border-radius:3px;padding:7px 9px
   html.has-wall .card{background:color-mix(in srgb,var(--panel) 74%,transparent)}
   html.has-wall .tabbar,html.has-wall .top{opacity:.96}
 }
+
+/* caixa de depoimentos recentes (direita) */
+.dmini{display:flex;flex-direction:column}
+.dm{border-top:1px solid var(--line);padding:6px 0;font-size:.8rem;min-width:0}
+.dm:first-child{border-top:0}
+.dm .namebtn{font-size:.8rem}
+.dm .time{font-size:.72rem;opacity:.7}
+.dm .text{margin:2px 0 0;font-style:italic;overflow-wrap:anywhere}
+.linkbtn{background:none;border:0;padding:0;color:var(--link);font-weight:700;font-size:inherit;text-align:left}
+.linkbtn:hover{text-decoration:underline}
