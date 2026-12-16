@@ -89,8 +89,9 @@ function loadTheme(){
   return t||{bg:THEMES[0][1],bar:THEMES[0][2],panel:THEMES[0][3]};
 }
 function saveLocalTheme(t){try{localStorage.setItem("orkutauradon-theme",JSON.stringify({bg:t.bg,bar:t.bar,panel:t.panel}))}catch(e){}}
+function defaultLook(){return {bg:THEMES[0][1],bar:THEMES[0][2],panel:THEMES[0][3],wall:""}}
 function lookOf(p){
-  var t=(p&&cleanTheme(p.theme))||loadTheme();
+  var t=p?(cleanTheme(p.theme)||defaultLook()):loadTheme();
   return {bg:t.bg,bar:t.bar,panel:t.panel,wall:p&&validImg(p.wallpaper)?p.wallpaper:""};
 }
 function cssUrl(u){return String(u).replace(/["'()\\\s]/g,function(c){return "%"+("0"+c.charCodeAt(0).toString(16).toUpperCase()).slice(-2)})}
@@ -105,6 +106,7 @@ function applyLook(t){
   st.setProperty("--btn2",mix(t.panel,t.bar,.3));
   st.setProperty("--wall",validImg(t.wall)?'url("'+cssUrl(t.wall)+'")':"none");
   st.colorScheme=dark?"dark":"light";
+  document.documentElement.classList.toggle("has-wall",validImg(t.wall));
 }
 /* guarda o último visual do personagem para não piscar a cor errada ao abrir o site */
 var lastCache="";
@@ -121,13 +123,26 @@ function readCache(){
   return null;
 }
 var previewLook=null;
-function activeLook(){
-  if(previewLook) return previewLook;
+/* visual do personagem em que você está logada */
+function ownLook(){
   var m=me();
   if(m){var l=lookOf(m);cacheLook(m.id,l);return l}
   var c=readCache();
   if(S.me&&!S.loaded.profiles&&c&&c.handle===S.me) return c.look;
   return lookOf(null);
+}
+/* visual mostrado na tela: na página de perfil de alguém, vale o visual dessa pessoa (se ela escolheu um) */
+function activeLook(){
+  if(previewLook) return previewLook;
+  var base=ownLook();
+  if(S.view==="profile"&&S.loaded.profiles){
+    var p=S.profiles[S.viewHandle];
+    if(p){
+      var t=cleanTheme(p.theme),w=validImg(p.wallpaper)?p.wallpaper:"";
+      if(t||w){var c=t||base;return {bg:c.bg,bar:c.bar,panel:c.panel,wall:w}}
+    }
+  }
+  return base;
 }
 (function(){
   var h0=null;try{h0=localStorage.getItem("orkutauradon-me")}catch(e){}
@@ -206,7 +221,7 @@ function lookEditor(start,opts){
   };
 }
 function openSettings(){
-  var m=me(),ed=lookEditor(activeLook(),{wall:!!m});
+  var m=me(),ed=lookEditor(ownLook(),{wall:!!m});
   var err=h("p",{class:"err",role:"alert",hidden:true});
   var save=h("button",{class:"btn",type:"button"},m?"Salvar em @"+m.id:"Salvar neste aparelho");
   save.addEventListener("click",function(){
@@ -831,6 +846,7 @@ function openAuth(mode){
     openModal("Trocar de personagem",nodes);
   }else{
     openModal(mode==="edit"?"Editar perfil":"Criar personagem",[profileForm(mode==="edit")]);
+    if(mode!=="edit"){previewLook=defaultLook();applyLook(previewLook)} /* personagem novo começa limpo, sem herdar o visual do anterior */
   }
 }
 
@@ -850,7 +866,7 @@ function profileForm(edit){
   var vI=h("input",{type:"checkbox",id:"f-verified"});vI.checked=!!(cur&&cur.verified);
   var ringPick=colorPicker(ring,function(c){ring=c;drawPreview()},"f-ring");
   /* cada personagem começa com o visual padrão; ao editar, parte do que já tem */
-  var ed=lookEditor(edit?lookOf(cur):{bg:THEMES[0][1],bar:THEMES[0][2],panel:THEMES[0][3],wall:""});
+  var ed=lookEditor(edit?lookOf(cur):defaultLook());
 
   function drawPreview(){
     var p={name:nameI.value||"?",handle:handleI.value||(cur&&cur.id)||"?",avatar:avatarData||(cur&&cur.avatar)||"",ring:ring};
@@ -898,7 +914,7 @@ function profileForm(edit){
         if(ex){showErr("Esse @ já existe. Escolha outro.");return}
         var row={owner:S.session.user.id,name:name,bio:bio,avatar:avatarData||"",verified:vI.checked,ring:ring,ts:Date.now()};
         if(relI.value) row.relationship=relI.value;
-        if(ed.touched()){row.theme={bg:look.bg,bar:look.bar,panel:look.panel};if(look.wall) row.wallpaper=look.wall}
+        row.theme={bg:look.bg,bar:look.bar,panel:look.panel};if(look.wall) row.wallpaper=look.wall;
         return store.set("profiles",handle,row).then(function(){login(handle,"Personagem criado! Já pode postar.")});
       });
     }

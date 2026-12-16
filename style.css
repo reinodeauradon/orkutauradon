@@ -329,3 +329,9 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;ba
   .ogrid{gap:10px 8px}
 }
 select{width:100%;border:1px solid var(--line);border-radius:3px;padding:7px 9px;background:#fff;color:#222}
+
+/* no celular as caixas ocupam a tela toda: com papel de parede, ficam um pouco transparentes para ele aparecer */
+@media (max-width:1000px){
+  html.has-wall .card{background:color-mix(in srgb,var(--panel) 74%,transparent)}
+  html.has-wall .tabbar,html.has-wall .top{opacity:.96}
+}
