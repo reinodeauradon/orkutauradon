@@ -139,10 +139,61 @@ begin
 end $$;
 grant execute on function public.react_post(text, text, text, boolean) to authenticated;
 
+-- ---------- função: trocar o @ (nick) mantendo recados, amigos, depoimentos etc. ----------
+create or replace function public.rename_handle(p_old text, p_new text)
+returns void
+language plpgsql security definer set search_path = public
+as $$
+begin
+  if not public.owns_handle(p_old) then
+    raise exception 'sem permissão' using errcode = '42501';
+  end if;
+  if p_new !~ '^[a-z0-9_]{3,15}$' then
+    raise exception 'nick inválido';
+  end if;
+  if p_new = p_old then return; end if;
+  if exists (select 1 from public.profiles where id = p_new) then
+    raise exception 'Esse @ já existe' using errcode = '23505';
+  end if;
+
+  update public.profiles set id = p_new where id = p_old;
+
+  update public.posts set handle = p_new where handle = p_old;
+  update public.posts set likes    = array_replace(likes,    p_old, p_new) where p_old = any(likes);
+  update public.posts set dislikes = array_replace(dislikes, p_old, p_new) where p_old = any(dislikes);
+
+  update public.replies set handle    = p_new where handle    = p_old;
+  update public.replies set to_handle = p_new where to_handle = p_old;
+
+  update public.follows set from_handle = p_new where from_handle = p_old;
+  update public.follows set to_handle   = p_new where to_handle   = p_old;
+  update public.follows set id = from_handle || '~' || to_handle
+    where from_handle = p_new or to_handle = p_new;
+
+  update public.notifs set from_handle = p_new where from_handle = p_old;
+  update public.notifs set to_handle   = p_new where to_handle   = p_old;
+  update public.notifs set id = case type
+      when 'follow' then 'f~' || from_handle || '~' || to_handle
+      when 'like'   then 'l~' || post_id || '~' || from_handle
+      when 'reply'  then 'r~' || reply_id || '~' || to_handle
+      else id end
+    where from_handle = p_new or to_handle = p_new;
+
+  update public.depoimentos set from_handle = p_new where from_handle = p_old;
+  update public.depoimentos set to_handle   = p_new where to_handle   = p_old;
+
+  update public.communities set creator = p_new where creator = p_old;
+  update public.community_members set handle = p_new where handle = p_old;
+  update public.community_members set id = community_id || '~' || handle where handle = p_new;
+end $$;
+grant execute on function public.rename_handle(text, text) to authenticated;
+
 -- ---------- depoimentos: quem recebe só pode mudar o "approved" ----------
 create or replace function public.depo_only_approve()
 returns trigger language plpgsql as $$
 begin
+  -- a troca de @ (função rename_handle, que roda como dono do banco) pode mexer nos nomes
+  if current_user <> 'authenticated' then return new; end if;
   if new.id <> old.id or new.from_handle <> old.from_handle or new.to_handle <> old.to_handle
      or new.text <> old.text or new.ts <> old.ts then
     raise exception 'só é possível aprovar ou recusar';

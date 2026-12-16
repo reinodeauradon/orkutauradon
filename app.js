@@ -62,6 +62,7 @@ function writeMsg(e){
   var c=String((e&&e.code)||""),m=String((e&&e.message)||"");
   if(c==="42501"||/row-level security|permission/i.test(m)) return "Sua conta não tem permissão para fazer isso.";
   if(c==="23505") return "Esse @ já existe. Escolha outro.";
+  if(/rename_handle/i.test(m)) return "O banco ainda não sabe trocar o @. Rode o arquivo schema.sql no Supabase.";
   if(/theme|wallpaper|relationship/i.test(m)) return "O banco ainda não tem as colunas novas do perfil. Rode o arquivo schema.sql no Supabase.";
   if(/depoimentos/i.test(m)) return "O banco ainda não tem os depoimentos. Rode o arquivo schema.sql no Supabase.";
   if(/images|video|edited_at/i.test(m)) return "O banco ainda não tem a atualização 3. Rode o arquivo schema.sql no Supabase.";
@@ -328,7 +329,11 @@ function makeSbStore(){
         }
         loadPage(0);
         chans.push(sb.channel("rt-"+c).on("postgres_changes",{event:"*",schema:"public",table:c},function(p){
-          if(p.eventType==="DELETE"){delete cache[c][p.old.id];emit(c)} else put(c,p.new);
+          if(p.eventType==="DELETE"){delete cache[c][p.old.id];emit(c)}
+          else{
+            if(p.old&&p.old.id&&p.old.id!==p.new.id) delete cache[c][p.old.id];
+            put(c,p.new);
+          }
         }).subscribe());
       });
     },
@@ -850,13 +855,38 @@ function openAuth(mode){
   }
 }
 
+/* troca de @: o banco move recados, amigos, depoimentos etc. de uma vez (função rename_handle) */
+function renameHandle(oldH,newH){
+  return store.get("profiles",newH).then(function(ex){
+    if(ex) throw {code:"23505"};
+    return sb.rpc("rename_handle",{p_old:oldH,p_new:newH});
+  }).then(function(r){
+    if(r&&r.error){
+      if(/rename_handle|schema cache|function/i.test(String(r.error.message||""))&&String(r.error.code)!=="23505"&&String(r.error.code)!=="42501") throw {message:"rename_handle"};
+      throw r.error;
+    }
+  });
+}
+function finishRename(oldH,newH){
+  try{
+    var sk="orkutauradon-seen-",v=localStorage.getItem(sk+oldH);
+    if(v!==null) localStorage.setItem(sk+newH,v);
+    localStorage.setItem("orkutauradon-me",newH);
+  }catch(e){}
+  S.me=newH;
+  if(S.view==="profile"&&S.viewHandle===oldH) S.viewHandle=newH;
+  /* recarrega tudo: os dados antigos ainda estavam com o @ velho */
+  store.stop();S.started=false;
+  COLS.forEach(function(c){raw[c]=[];S.loaded[c]=false});
+  derive();startData();scheduleRender();
+}
 var RELS=["Solteiro(a)","Namorando","Casado(a)","Enrolado(a)","Relacionamento aberto","Divorciado(a)","Viúvo(a)"];
 function profileForm(edit){
   var cur=edit?me():null,avatarData=null;
   var pv=h("div",{class:"pvbig"});
   var err=h("p",{class:"err",role:"alert",hidden:true});
   var nameI=h("input",{type:"text",id:"f-name",maxlength:30,required:true,autocomplete:"off",value:cur?cur.name:"",placeholder:"Nome do personagem"});
-  var handleI=h("input",{type:"text",id:"f-handle",maxlength:15,required:!edit,disabled:edit,autocomplete:"off",autocapitalize:"none",value:cur?cur.id:"",placeholder:"usuario"});
+  var handleI=h("input",{type:"text",id:"f-handle",maxlength:15,required:true,autocomplete:"off",autocapitalize:"none",value:cur?cur.id:"",placeholder:"usuario"});
   var bioI=h("textarea",{id:"f-bio",rows:3,maxlength:160,placeholder:"Conte quem é seu personagem",text:cur?cur.bio||"":""});
   var avI=h("input",{type:"file",id:"f-avatar",accept:"image/*"});
   var relI=h("select",{id:"f-rel"},h("option",{value:""},"Não informar"),RELS.map(function(r){return h("option",{value:r},r)}));
@@ -885,7 +915,7 @@ function profileForm(edit){
   var form=h("form",null,
     pv,
     field("Nome do personagem","f-name",nameI),
-    field("Usuário","f-handle",h("div",{class:"at"},h("span",{text:"@"}),handleI),edit?"O @ não muda depois de criado.":"De 3 a 15 letras minúsculas, números ou _."),
+    field("Usuário","f-handle",h("div",{class:"at"},h("span",{text:"@"}),handleI),edit?"Você pode trocar o @ quando quiser. Recados, amigos e depoimentos continuam com você. Quem marcou o @ antigo no texto fica com o nome velho escrito.":"De 3 a 15 letras minúsculas, números ou _. Dá para trocar depois."),
     field("Bio","f-bio",bioI),
     field("Relacionamento","f-rel",relI),
     field("Foto de perfil","f-avatar",avI,"Ela aparece grande no perfil. Tamanho recomendado: 600 × 750 px (retrato, proporção 4:5)."),
@@ -899,8 +929,8 @@ function profileForm(edit){
     e.preventDefault();err.hidden=true;
     var name=nameI.value.trim(),bio=bioI.value.trim();
     if(name.length<2){showErr("Escreva o nome do personagem.");return}
-    var handle=edit?cur.id:handleI.value;
-    if(!edit&&!/^[a-z0-9_]{3,15}$/.test(handle)){showErr("O @ precisa ter de 3 a 15 letras minúsculas, números ou _.");return}
+    var handle=handleI.value;
+    if(!/^[a-z0-9_]{3,15}$/.test(handle)){showErr("O @ precisa ter de 3 a 15 letras minúsculas, números ou _.");return}
     var look=ed.get();
     sub.disabled=true;
     var job;
@@ -908,7 +938,10 @@ function profileForm(edit){
       var patch={name:name,bio:bio,verified:vI.checked,ring:ring};if(avatarData)patch.avatar=avatarData;
       if(ed.touched()){patch.theme={bg:look.bg,bar:look.bar,panel:look.panel};patch.wallpaper=look.wall}
       if(relI.value!==(cur.relationship||"")) patch.relationship=relI.value;
-      job=store.update("profiles",handle,patch).then(function(){closeModal();toast("Perfil atualizado.")});
+      var renamed=handle!==cur.id;
+      job=(renamed?renameHandle(cur.id,handle):Promise.resolve())
+        .then(function(){return store.update("profiles",handle,patch)})
+        .then(function(){if(renamed) finishRename(cur.id,handle);closeModal();toast(renamed?"Pronto! Seu @ agora é @"+handle+".":"Perfil atualizado.")});
     }else{
       job=store.get("profiles",handle).then(function(ex){
         if(ex){showErr("Esse @ já existe. Escolha outro.");return}
