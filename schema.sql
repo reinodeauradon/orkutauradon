@@ -326,3 +326,29 @@ begin
     end;
   end loop;
 end $$;
+
+
+-- Atualizacao: caracteres ilimitados, suporte a GIFs e borda nas imagens
+alter table if exists public.posts add column if not exists color text default '';
+alter table if exists public.posts alter column color type text;
+alter table if exists public.posts alter column text type text;
+alter table if exists public.replies alter column text type text;
+alter table if exists public.depoimentos alter column text type text;
+
+do $$
+declare
+  r record;
+begin
+  for r in
+    select conname, conrelid::regclass as tbl
+    from pg_constraint
+    where contype = 'c'
+      and conrelid in ('public.posts'::regclass, 'public.replies'::regclass, 'public.depoimentos'::regclass)
+      and pg_get_constraintdef(oid) ilike '%length%'
+  loop
+    execute format('alter table %s drop constraint if exists %I', r.tbl, r.conname);
+  end loop;
+end $$;
+
+update storage.buckets set allowed_mime_types = null where id = 'media';
+notify pgrst, 'reload schema';

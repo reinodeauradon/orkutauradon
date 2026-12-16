@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>orkutauradon</title>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&display=swap">
-  <link rel="stylesheet" href="style.css?v=7">
+  <link rel="stylesheet" href="style.css?v=8">
 </head>
 <body>
 <div class="app">
@@ -44,10 +44,23 @@
         <div class="card composer" id="composer" hidden>
           <div id="c-avatar"></div>
           <div class="col">
-            <textarea id="compose" rows="3" maxlength="280" aria-label="Escreva seu recado" placeholder="Clique para deixar um recado para seus amigos, para postar uma foto, vídeo e mais."></textarea>
+            <textarea id="compose" rows="3" aria-label="Escreva seu recado" placeholder="Clique para deixar um recado para seus amigos, para postar uma foto, gif, vídeo e mais."></textarea>
             <div class="msel" id="c-mood-sel" hidden></div>
             <div class="aprev" id="c-prev" hidden></div>
-            <div class="cstyle"><span class="swl">Cor do texto</span><div id="c-colors"></div></div>
+            <div class="cstyle" id="c-img-border-wrap" hidden><span class="swl">Borda da foto</span><div id="c-img-borders"></div></div>
+            <div class="cstyle">
+              <span class="swl">Cor do texto</span><div id="c-colors"></div>
+            </div>
+            <div class="cstyle">
+              <span class="swl">Letras brilhantes</span><div id="c-glitters"></div>
+            </div>
+            <div class="mpanel" id="c-emo-panel" hidden>
+              <div class="seg" style="margin-bottom:6px">
+                <button class="btn small" type="button" id="emo-tab-msn" aria-pressed="true">MSN / Orkut</button>
+                <button class="btn small ghost" type="button" id="emo-tab-kao" aria-pressed="false">Kaomojis</button>
+              </div>
+              <div class="mgrid" id="c-emo-grid"></div>
+            </div>
             <div class="mpanel" id="c-mood-panel" hidden>
               <p id="c-mood-title">Como você está se sentindo?</p>
               <div class="mgrid" id="c-mood-grid" role="group" aria-labelledby="c-mood-title"></div>
@@ -58,12 +71,13 @@
               <div class="lbtns">
                 <button class="btn small" type="button" id="post-btn" disabled>postar</button>
                 <button class="btn small" type="button" id="c-cancel">cancelar</button>
-                <button class="btn ghost small" type="button" id="c-photo"><span id="c-photo-ico"></span>foto/vídeo</button>
+                <button class="btn ghost small" type="button" id="c-photo"><span id="c-photo-ico"></span>foto/gif/vídeo</button>
+                <button class="btn ghost small" type="button" id="c-emo-btn" aria-expanded="false" aria-controls="c-emo-panel">😊 emoticons</button>
                 <button class="btn ghost small" type="button" id="c-mood-btn" aria-expanded="false" aria-controls="c-mood-panel"><span id="c-mood-ico"></span>humor</button>
               </div>
-              <span class="count" id="count" aria-live="polite">280</span>
+              <span class="count" id="count" aria-live="polite">∞</span>
             </div>
-            <input type="file" id="c-file" accept="image/*" class="sr" tabindex="-1" aria-hidden="true">
+            <input type="file" id="c-file" accept="image/*,video/*" class="sr" tabindex="-1" aria-hidden="true">
           </div>
         </div>
 
@@ -140,14 +154,14 @@
           <div id="r-avatar"></div>
           <div class="col">
             <div class="rchip" id="rchip" hidden><span id="rchip-t"></span><button class="act" type="button" id="rchip-x">Cancelar</button></div>
-            <textarea id="rtext" rows="2" maxlength="280" aria-label="Escreva sua resposta" placeholder="Escreva sua resposta"></textarea>
+            <textarea id="rtext" rows="2" aria-label="Escreva sua resposta" placeholder="Escreva sua resposta"></textarea>
             <div class="aprev" id="r-prev" hidden></div>
             <div class="composer-foot">
               <div class="lbtns">
                 <button class="btn small" type="button" id="reply-btn" disabled>responder</button>
                 <button class="btn ghost small" type="button" id="r-photo"><span id="r-photo-ico"></span>foto</button>
               </div>
-              <span class="count" id="rcount" aria-live="polite">280</span>
+              <span class="count" id="rcount" aria-live="polite">∞</span>
             </div>
             <input type="file" id="r-file" accept="image/*" class="sr" tabindex="-1" aria-hidden="true">
           </div>
@@ -192,6 +206,6 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
 <script src="config.js"></script>
-<script src="app.js?v=8"></script>
+<script src="app.js?v=9"></script>
 </body>
 </html>
