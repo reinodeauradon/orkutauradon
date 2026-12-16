@@ -261,7 +261,7 @@ input[type=file].sr{width:1px}
 .depo{display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
 .depo:first-of-type{border-top:0}
 .depo .body{flex:1;min-width:0}
-.depo .text{font-style:italic}
+.depo .text{font-style:italic;white-space:pre-wrap;overflow-wrap:anywhere}
 .depo .btn{margin-right:6px}
 
 /* ===== papel de parede (fica fixo atrás de tudo, funciona também no iPhone) ===== */

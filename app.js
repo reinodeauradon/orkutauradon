@@ -1436,14 +1436,14 @@ function depoSentEl(d){
 var depoForms={};
 function depoForm(p){
   if(depoForms[p.id]) return depoForms[p.id];
-  var ta=h("textarea",{rows:4,maxlength:500,"aria-label":"Escreva o depoimento",placeholder:"Escreva algo especial sobre "+p.name+"…"});
-  var cnt=h("span",{class:"count"},"500"),sub=h("button",{class:"btn small",type:"button",disabled:true},"enviar depoimento");
-  ta.addEventListener("input",function(){var l=500-ta.value.length;cnt.textContent=String(l);cnt.classList.toggle("low",l<30);sub.disabled=!ta.value.trim()});
+  var ta=h("textarea",{rows:4,"aria-label":"Escreva o depoimento",placeholder:"Escreva algo especial sobre "+p.name+"…"});
+  var cnt=h("span",{class:"count"},"∞"),sub=h("button",{class:"btn small",type:"button",disabled:true},"enviar depoimento");
+  ta.addEventListener("input",function(){cnt.textContent=ta.value.length?ta.value.length+" carac.":"∞";sub.disabled=!ta.value.trim()});
   sub.addEventListener("click",function(){
-    var t=ta.value.trim().slice(0,500);if(!t||!me()) return;
+    var t=ta.value.trim();if(!t||!me()) return;
     sub.disabled=true;
     store.set("depoimentos",newId(),{from:S.me,to:p.id,text:t,approved:false,ts:Date.now()}).then(function(){
-      ta.value="";cnt.textContent="500";toast("Depoimento enviado! Ele só aparece depois que "+p.name+" aceitar.");
+      ta.value="";cnt.textContent="∞";toast("Depoimento enviado! Ele só aparece depois que "+p.name+" aceitar.");
     }).catch(function(e){writeError(e);sub.disabled=!ta.value.trim()});
   });
   depoForms[p.id]=h("div",null,h("div",{class:"mwrap"},ta),h("div",{class:"composer-foot"},sub,cnt));
