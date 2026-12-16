@@ -1020,7 +1020,7 @@ function followBtn(handle,small){
 }
 
 /* ---------- posts ---------- */
-var GLITTER_RE=/(\[glitter=(rosa|ouro|prata|arcoiris|azul|roxo|verde)\][\s\S]*?\[\/glitter\])/gi;
+var GLITTER_RE=/(\[glitter=(?:rosa|ouro|prata|arcoiris|azul|roxo|verde)\][\s\S]*?\[\/glitter\])/gi;
 var EMO_MAP=(function(){var m={};MSN_EMOS.forEach(function(e){m[e[0]]=e});return m})();
 var EMO_RE=new RegExp("("+MSN_EMOS.map(function(e){return e[0].replace(/[.*+?^${}()|[\]\\]/g,"\\$&")}).join("|")+")","g");
 var TOK=/(#[\p{L}\p{N}_]+|@[a-z0-9_]{3,15})/giu;
