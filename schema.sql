@@ -352,3 +352,8 @@ end $$;
 
 update storage.buckets set allowed_mime_types = null where id = 'media';
 notify pgrst, 'reload schema';
+
+-- Atualizacao: BuddyPoke - cada personagem guarda o proprio visual (codigo do boneco),
+-- assim os amigos podem ser escolhidos pelo @ na hora de pokear.
+alter table public.profiles add column if not exists buddy text;
+notify pgrst, 'reload schema';

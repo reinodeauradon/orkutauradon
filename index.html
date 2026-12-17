@@ -142,7 +142,13 @@
             <h2>BuddyPoke</h2>
             <a class="btn small" href="https://filipehsaraujo.github.io/BuddyRevival/web/" target="_blank" rel="noopener">abrir em tela cheia</a>
           </div>
-          <p class="hint">O jogo roda dentro da página. Se ele não carregar aqui, use o botão acima para abrir em outra aba.</p>
+          <form class="buddypick" id="buddypick" autocomplete="off">
+            <label for="buddyfriend">Pokear com</label>
+            <input type="text" id="buddyfriend" list="buddyfriends" placeholder="@ do personagem" spellcheck="false" autocapitalize="none" autocomplete="off" maxlength="40">
+            <datalist id="buddyfriends"></datalist>
+            <button class="btn small" type="submit">Pokear</button>
+          </form>
+          <p class="hint" id="buddystatus">Escolha o @ de um personagem para pokear com ele. Se o jogo não carregar aqui, use o botão acima para abrir em outra aba.</p>
           <iframe id="buddyframe" class="buddyframe" title="BuddyPoke" allow="fullscreen; autoplay" referrerpolicy="no-referrer"></iframe>
         </div>
       </section>

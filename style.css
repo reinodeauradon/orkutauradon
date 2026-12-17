@@ -209,6 +209,10 @@ input[type=file].sr{width:1px}
 .trend-main:hover .t-tag{text-decoration:underline}
 .t-note,.t-count{font-size:.72rem;opacity:.7}.t-tag{font-weight:700;color:var(--link)}
 .tform{display:flex;flex-direction:column;gap:6px;margin:8px 0}
+.buddypick{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
+.buddypick label{font-weight:700;font-size:.88rem}
+.buddypick input{flex:1;min-width:170px;width:auto}
+#buddystatus{min-height:1.2em}
 .buddyframe{width:100%;height:min(78vh,720px);border:1px solid var(--line);border-radius:4px;background:#000;margin-top:8px}
 
 /* janela, avisos, menções, lightbox */

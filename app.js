@@ -63,6 +63,7 @@ function writeMsg(e){
   if(c==="42501"||/row-level security|permission/i.test(m)) return "Sua conta não tem permissão para fazer isso.";
   if(c==="23505") return "Esse @ já existe. Escolha outro.";
   if(/rename_handle/i.test(m)) return "O banco ainda não sabe trocar o @. Rode o arquivo schema.sql no Supabase.";
+  if(/buddy/i.test(m)) return "O banco ainda não guarda o BuddyPoke dos personagens. Rode o arquivo schema.sql no Supabase.";
   if(/theme|wallpaper|relationship/i.test(m)) return "O banco ainda não tem as colunas novas do perfil. Rode o arquivo schema.sql no Supabase.";
   if(/depoimentos/i.test(m)) return "O banco ainda não tem os depoimentos. Rode o arquivo schema.sql no Supabase.";
   if(/images|video|edited_at/i.test(m)) return "O banco ainda não tem a atualização 3. Rode o arquivo schema.sql no Supabase.";
@@ -244,7 +245,7 @@ function openSettings(){
 /* ---------- armazenamento (Supabase) ---------- */
 var BUCKET="media";
 var MAP={
-  profiles:{owner:"owner",name:"name",bio:"bio",avatar:"avatar",cover:"cover",verified:"verified",ring:"ring",theme:"theme",wallpaper:"wallpaper",relationship:"relationship",ts:"ts"},
+  profiles:{owner:"owner",name:"name",bio:"bio",avatar:"avatar",cover:"cover",verified:"verified",ring:"ring",theme:"theme",wallpaper:"wallpaper",relationship:"relationship",buddy:"buddy",ts:"ts"},
   posts:{handle:"handle",text:"text",image:"image",images:"images",video:"video",color:"color",mood:"mood",community:"community_id",repostOf:"repost_of",ts:"ts",editedAt:"edited_at",likes:"likes",dislikes:"dislikes"},
   communities:{creator:"creator",name:"name",about:"about",avatar:"avatar",cover:"cover",ts:"ts"},
   community_members:{community:"community_id",handle:"handle",ts:"ts"},
@@ -688,7 +689,7 @@ function attachMentions(ta){
 var attachC,attachR;
 
 /* ---------- navegação ---------- */
-var BUDDY_URL="https://filipehsaraujo.github.io/BuddyRevival/web/";
+var BUDDY_URL=(window.TWI_CONFIG&&window.TWI_CONFIG.BUDDY_URL)||"https://filipehsaraujo.github.io/BuddyRevival/web/";
 var NAV=[
   {id:"home",label:"Início",icon:"home",top:1,tab:1},
   {id:"profile",label:"Perfil",icon:"user",top:1,side:1,tab:1},
@@ -1931,13 +1932,101 @@ function renderDepoBox(){
   kids.push(h("div",{class:"flinks"},h("button",{type:"button",on:{click:goDepo}},"ver todos")));
   db.replaceChildren.apply(db,kids);
 }
+/* ---- BuddyPoke: o visual de cada personagem fica no perfil (coluna "buddy") e o amigo é escolhido pelo @ ---- */
+var buddyState={ready:false,first:true,myCode:null,sentMe:null,friend:null,sentFriend:null,warned:false,timer:null};
+function buddyOrigin(){try{return new URL(BUDDY_URL,location.href).origin}catch(e){return "*"}}
+function buddySend(msg){
+  var f=$("#buddyframe"),w=f&&f.contentWindow;
+  if(!w) return;
+  msg.source="orkutauradon";
+  w.postMessage(msg,buddyOrigin());
+}
+function buddyStatus(text){var el=$("#buddystatus");if(el) el.textContent=text}
+function buddySaveMine(handle,code){
+  var m=me();
+  if(!m||m.id!==handle||m.buddy===code) return;
+  store.update("profiles",handle,{buddy:code}).catch(function(e){
+    if(buddyState.warned) return;
+    buddyState.warned=true;writeError(e);
+  });
+}
+/* manda o visual do personagem ativo para o jogo (ou guarda o que o jogo já tinha, na primeira vez) */
+function buddyPushMe(){
+  var m=me();
+  if(!buddyState.ready||!m||buddyState.sentMe===m.id) return;
+  buddyState.sentMe=m.id;
+  if(m.buddy){
+    buddySend({type:"set",who:"me",code:m.buddy,name:m.name});
+  }else if(buddyState.first&&buddyState.myCode){
+    buddySaveMine(m.id,buddyState.myCode); /* o visual que já existia no jogo passa a ser deste personagem */
+    buddySend({type:"set",who:"me",code:buddyState.myCode,name:m.name});
+  }else{
+    buddySend({type:"set",who:"me",code:null,name:m.name}); /* personagem novo começa com o boneco padrão */
+  }
+  buddyState.first=false;
+}
+function buddyPushFriend(){
+  var p=buddyState.friend&&S.profiles[buddyState.friend];
+  if(!buddyState.ready||!p||p.id===S.me){return}
+  var key=p.id+"|"+(p.buddy||"")+"|"+p.name;
+  if(buddyState.sentFriend===key) return;
+  buddyState.sentFriend=key;
+  buddySend({type:"set",who:"friend",code:p.buddy||null,name:p.name});
+}
+function pickFriendProfile(q){
+  q=String(q||"").trim().replace(/^@/,"").toLowerCase();
+  if(!q) return null;
+  if(S.profiles[q]) return S.profiles[q];
+  var list=Object.keys(S.profiles).map(function(k){return S.profiles[k]});
+  return list.filter(function(p){return String(p.name||"").toLowerCase()===q})[0]||null;
+}
+function buddyPick(q){
+  if(!me()){needAccount();return}
+  var p=pickFriendProfile(q);
+  if(!p){buddyStatus("Não achei esse @. Confira se o personagem existe.");return}
+  if(p.id===S.me){buddyStatus("Escolha o @ de outro personagem, não o seu.");return}
+  buddyState.friend=p.id;buddyState.sentFriend=null;
+  buddyPushFriend();
+  buddySend({type:"tab",name:"poke"});
+  buddyStatus("Pokeando com "+p.name+" (@"+p.id+")."+(p.buddy?"":" Esse personagem ainda não montou o BuddyPoke dele, então aparece com a roupa padrão."));
+}
+function buddyOnMessage(e){
+  var f=$("#buddyframe");
+  if(!f||e.source!==f.contentWindow) return;
+  var d=e.data;
+  if(!d||d.source!=="buddyrevival") return;
+  if(d.type==="ready"){
+    buddyState.ready=true;buddyState.sentMe=null;buddyState.sentFriend=null;
+    buddyState.myCode=typeof d.me==="string"?d.me:null;
+    buddyPushMe();buddyPushFriend();
+  }else if(d.type==="me"&&typeof d.code==="string"&&d.code.length<=4000){
+    buddyState.myCode=d.code;
+    var m=me(),handle=m&&m.id;
+    if(!handle||buddyState.sentMe!==handle) return;
+    clearTimeout(buddyState.timer);
+    buddyState.timer=setTimeout(function(){buddySaveMine(handle,d.code)},800);
+  }
+}
+window.addEventListener("message",buddyOnMessage);
 function renderBuddy(){
   var box=$("#buddyview");
   showSec(box,S.view==="buddy");
   if(S.view!=="buddy") return;
   var f=$("#buddyframe");
   if(!f.getAttribute("src")) f.setAttribute("src",BUDDY_URL);
+  var dl=$("#buddyfriends");
+  if(S.loaded.profiles){
+    var opts=Object.keys(S.profiles).map(function(k){return S.profiles[k]}).filter(function(p){return p.id!==S.me})
+      .sort(function(x,y){return String(x.name).localeCompare(String(y.name),"pt-BR")})
+      .map(function(p){return h("option",{value:"@"+p.id,label:p.name})});
+    dl.replaceChildren.apply(dl,opts);
+  }
+  buddyPushMe();buddyPushFriend();
 }
+(function(){
+  var form=$("#buddypick");
+  if(form) form.addEventListener("submit",function(e){e.preventDefault();buddyPick($("#buddyfriend").value)});
+})();
 
 /* ---------- renderização ---------- */
 function render(){
