@@ -689,7 +689,7 @@ function attachMentions(ta){
 var attachC,attachR;
 
 /* ---------- navegação ---------- */
-var BUDDY_URL=(window.TWI_CONFIG&&window.TWI_CONFIG.BUDDY_URL)||"https://filipehsaraujo.github.io/BuddyRevival/web/";
+var BUDDY_URL=(window.TWI_CONFIG&&window.TWI_CONFIG.BUDDY_URL)||"buddy/"; /* o jogo está na pasta buddy/ deste mesmo site */
 var NAV=[
   {id:"home",label:"Início",icon:"home",top:1,tab:1},
   {id:"profile",label:"Perfil",icon:"user",top:1,side:1,tab:1},
