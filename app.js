@@ -47,7 +47,27 @@ function ico(n,size){
   return t.content.firstChild;
 }
 function tagKey(s){return String(s).replace(/^#/,"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"")}
-function tagsOf(t){return String(t).match(/#[\p{L}\p{N}_]+/gu)||[]}
+/* ---------- texto: letras estilizadas e cores por palavra ---------- */
+/* Letras estilizadas copiadas de outros sites (𝓯𝓪𝓷𝓬𝔶, 𝕗𝕠𝕟𝕥𝕤…) ocupam 2 posições por letra:
+   cortar o texto no meio de uma delas gera caractere quebrado e o banco pode recusar. Por isso cortamos por letra inteira. */
+function cut(s,n){var a=Array.from(String(s));return a.length>n?a.slice(0,n).join(""):String(s)}
+var TAG_RE=/\[(#[0-9a-fA-F]{6}|glitter=(?:rosa|ouro|prata|arcoiris|azul|roxo|verde))\]|\[\/(glitter)?\]/gi;
+/* tira as marcas de cor e de brilho (usado em prévias, contagem e hashtags) */
+function stripTags(s){return String(s).replace(TAG_RE,"")}
+function visLen(s){return Array.from(stripTags(s)).length}
+/* corta pelo texto visível e fecha as marcas que ficaram abertas */
+function clipRich(t,n){
+  var parts=String(t).split(/(\[(?:#[0-9a-fA-F]{6}|glitter=[a-z]+)\]|\[\/(?:glitter)?\])/i),out="",left=n,stack=[];
+  parts.forEach(function(p,i){
+    if(i%2===1){
+      if(p.charAt(1)==="/") stack.pop(); else stack.push(/glitter/i.test(p)?"[/glitter]":"[/]");
+      out+=p;
+    }else if(left>0){var arr=Array.from(p);out+=arr.slice(0,left).join("");left-=Math.min(arr.length,left)}
+  });
+  while(stack.length) out+=stack.pop();
+  return out;
+}
+function tagsOf(t){return stripTags(t).match(/#[\p{L}\p{N}_]+/gu)||[]}
 function validImg(s){return typeof s==="string"&&(s.indexOf("data:image/")===0||s.indexOf("https://")===0)}
 function newId(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
 function ago(ts){
@@ -1045,19 +1065,126 @@ function richInline(str){
   return out;
 }
 
-function rich(text){
-  var out=[];
-  String(text).split(GLITTER_RE).forEach(function(chunk){
-    if(!chunk) return;
-    var m=chunk.match(/^\[glitter=(rosa|ouro|prata|arcoiris|azul|roxo|verde)\]([\s\S]*?)\[\/glitter\]$/i);
-    if(m){
-      out.push(h("span",{class:"glitter-txt glitter-"+m[1].toLowerCase()},richInline(m[2])));
+/* lê [#rrggbb]palavra[/] (cor) e [glitter=x]texto[/glitter] (brilho), um dentro do outro; marca sem par vira texto normal */
+function parseRich(str){
+  var root=[],stack=[{kids:root}],last=0,m,re=new RegExp(TAG_RE.source,"gi");
+  function text(v){
+    if(!v) return;
+    var k=stack[stack.length-1].kids,l=k[k.length-1];
+    if(l&&l.t==="text") l.v+=v; else k.push({t:"text",v:v});
+  }
+  while((m=re.exec(str))){
+    text(str.slice(last,m.index));last=re.lastIndex;
+    if(m[1]){
+      var n=m[1].charAt(0)==="#"?{t:"color",c:m[1].toLowerCase(),kids:[],raw:m[0]}:{t:"glitter",g:m[1].slice(8).toLowerCase(),kids:[],raw:m[0]};
+      stack[stack.length-1].kids.push(n);stack.push(n);
     }else{
-      out=out.concat(richInline(chunk));
+      var want=m[2]?"glitter":"color",top=stack[stack.length-1];
+      if(stack.length>1&&top.t===want){top.closed=true;stack.pop()}else text(m[0]);
     }
+  }
+  text(str.slice(last));
+  return settle(root);
+}
+function settle(kids){
+  var out=[];
+  kids.forEach(function(n){
+    if(n.t==="text") out.push(n);
+    else if(n.closed){n.kids=settle(n.kids);out.push(n)}
+    else{out.push({t:"text",v:n.raw});out=out.concat(settle(n.kids))}
   });
   return out;
 }
+function richNodes(nodes){
+  var out=[];
+  nodes.forEach(function(n){
+    if(n.t==="text") out=out.concat(richInline(n.v));
+    else if(n.t==="color"){var s=h("span",{class:"wc"},richNodes(n.kids));s.style.color=n.c;out.push(s)}
+    else out.push(h("span",{class:"glitter-txt glitter-"+n.g},richNodes(n.kids)));
+  });
+  return out;
+}
+function rich(text){return richNodes(parseRich(String(text)))}
+
+/* ---- colorir só as palavras escolhidas ---- */
+/* modelo letra por letra: cada letra visível guarda a sua cor; "vis" leva a posição no texto bruto para a posição visível */
+function colorModel(v){
+  var chars=[],cols=[],vis=new Array(v.length+1),stack=[],re=/\[(#[0-9a-fA-F]{6})\]|\[\/\]/g,last=0,m;
+  function add(from,to){for(var i=from;i<to;i++){vis[i]=chars.length;chars.push(v.charAt(i));cols.push(stack.length?stack[stack.length-1]:"")}}
+  while((m=re.exec(v))){
+    if(!m[1]&&!stack.length) continue; /* "[/]" solto é texto comum */
+    add(last,m.index);
+    for(var i=m.index;i<re.lastIndex;i++) vis[i]=chars.length;
+    if(m[1]) stack.push(m[1].toLowerCase()); else stack.pop();
+    last=re.lastIndex;
+  }
+  add(last,v.length);vis[v.length]=chars.length;
+  return {chars:chars,cols:cols,vis:vis};
+}
+function colorWrite(chars,cols){
+  var out="",pos=[],i=0;
+  while(i<chars.length){
+    var c=cols[i],j=i;
+    while(j<chars.length&&cols[j]===c) j++;
+    if(c) out+="["+c+"]";
+    for(var k=i;k<j;k++){pos[k]=out.length;out+=chars[k]}
+    if(c) out+="[/]";
+    i=j;
+  }
+  return {value:out,pos:pos};
+}
+function glitterBalanced(s){
+  var d=0,re=/\[glitter=[a-z]+\]|\[\/glitter\]/gi,m;
+  while((m=re.exec(s))){d+=m[0].charAt(1)==="/"?-1:1;if(d<0) return false}
+  return d===0;
+}
+/* pinta (ou, com color "", despinta) só a seleção; sem seleção, usa a palavra onde está o cursor */
+function applyWordColor(ta,color){
+  var v=ta.value,s=ta.selectionStart||0,e=ta.selectionEnd||0,md=colorModel(v),vs=md.vis[s],ve=md.vis[e];
+  if(s===e){
+    while(vs>0&&!/\s/.test(md.chars[vs-1])) vs--;
+    while(ve<md.chars.length&&!/\s/.test(md.chars[ve])) ve++;
+  }
+  while(vs<ve&&/\s/.test(md.chars[vs])) vs++;
+  while(ve>vs&&/\s/.test(md.chars[ve-1])) ve--;
+  if(vs>=ve){toast("Selecione uma palavra no texto e escolha a cor.");return}
+  if(!glitterBalanced(md.chars.slice(vs,ve).join(""))){toast("A seleção corta um trecho brilhante no meio. Selecione a palavra inteira.");return}
+  for(var i=vs;i<ve;i++) md.cols[i]=color||"";
+  var w=colorWrite(md.chars,md.cols);
+  ta.value=w.value;
+  ta.setSelectionRange(w.pos[vs],w.pos[ve-1]+1);
+  ta.dispatchEvent(new Event("input",{bubbles:true}));
+}
+function wordColorBar(ta){
+  var wrap=h("div",{class:"wcbar"});
+  var sw=h("div",{class:"sw",role:"group","aria-label":"Colorir só a palavra selecionada"});
+  var keep=function(e){e.preventDefault()}; /* não tira a seleção do texto ao clicar */
+  var clear=h("button",{class:"swd",type:"button",title:"Tirar a cor da palavra selecionada"},"Sem cor");
+  clear.addEventListener("mousedown",keep);
+  clear.addEventListener("click",function(){applyWordColor(ta,"")});
+  sw.append(clear);
+  PALETTE.forEach(function(p){
+    var b=h("button",{class:"sw1",type:"button","aria-label":"Colorir de "+p[1],title:p[1]});
+    b.style.background=p[0];
+    b.addEventListener("mousedown",keep);
+    b.addEventListener("click",function(){applyWordColor(ta,p[0])});
+    sw.append(b);
+  });
+  var custom=h("input",{type:"color","aria-label":"Escolher outra cor para a palavra selecionada",value:"#DB2777"});
+  custom.addEventListener("input",function(){applyWordColor(ta,custom.value)});
+  sw.append(custom);
+  var prev=h("div",{class:"wcprev",hidden:true});
+  function update(){
+    var on=/\[#[0-9a-fA-F]{6}\][\s\S]*?\[\/\]/.test(ta.value);
+    prev.hidden=!on;
+    if(on) prev.replaceChildren.apply(prev,[h("span",{class:"swl"},"Prévia: ")].concat(rich(ta.value)));
+  }
+  ta.addEventListener("input",update);
+  wrap.append(h("p",{class:"hint wchint"},"Selecione uma palavra no texto e escolha a cor: só ela fica colorida."),sw,prev);
+  wrap._update=update;
+  return wrap;
+}
+function refreshWC(id){var c=document.getElementById(id),b=c&&c.firstChild;if(b&&b._update) b._update()}
 var liking={};
 function react(p,kind){
   if(!me()){needAccount();return}
@@ -1072,12 +1199,12 @@ function react(p,kind){
   }).catch(writeError).then(function(){delete liking[p.id]});
 }
 function sendRepost(p,comment,img){
-  var id=newId(),ts=Date.now(),t=String(comment||"").trim().slice(0,280);
+  var id=newId(),ts=Date.now(),t=clipRich(String(comment||"").trim(),280);
   var data={handle:S.me,text:t,ts:ts,likes:[],dislikes:[],repostOf:p.id};
   if(img) data.image=img;
   return store.set("posts",id,data).then(function(){
     if(p.handle===S.me) return;
-    var preview=t?t.slice(0,80):(img?"📷 Foto":"");
+    var preview=t?cut(stripTags(t),80):(img?"📷 Foto":"");
     return store.set("notifs","rp~"+id,{to:p.handle,from:S.me,type:"repost",postId:p.id,text:preview,ts:ts});
   });
 }
@@ -1201,27 +1328,28 @@ function mediaEl(o,authorName){
   return grid;
 }
 function openEditPost(p){
-  var ta=h("textarea",{id:"ep-text",rows:4,maxlength:280,placeholder:"Escreva o texto do post"},p.text||"");
+  var ta=h("textarea",{id:"ep-text",rows:4,placeholder:"Escreva o texto do post"},p.text||"");
   var col=okColor(p.color)||"";
   var moodVal=p.mood||"";
   var prev=h("div",{class:"aprev",hidden:true});
   var file=h("input",{type:"file",accept:"image/*,video/*",multiple:true,class:"sr",tabindex:"-1","aria-hidden":"true"});
   var mbtn=h("button",{class:"btn ghost small",type:"button"},ico("image",18),"Mídia (até 4 fotos ou vídeo)");
-  var cnt=h("span",{class:"count"},String(280-(p.text||"").length));
+  var cnt=h("span",{class:"count"},String(280-visLen(p.text||"")));
   var sub=h("button",{class:"btn",type:"submit"},"Salvar alterações");
   var err=h("p",{class:"err",role:"alert",hidden:true});
   var moodInput=h("input",{type:"text",maxlength:30,placeholder:"Humor (ex: 😊 Feliz)",value:moodVal});
-  moodInput.addEventListener("input",function(){moodVal=moodInput.value.trim().slice(0,30)});
+  moodInput.addEventListener("input",function(){moodVal=cut(moodInput.value.trim(),30)});
   function sync(){
     ta.style.color=col||"";
-    var l=280-ta.value.length;
+    var l=280-visLen(ta.value);
     cnt.textContent=String(l);cnt.classList.toggle("low",l<20);
-    sub.disabled=!(ta.value.trim()||attachE.has());
+    sub.disabled=l<0||!(ta.value.trim()||attachE.has());
   }
   var attachE=makeMultiAttach(mbtn,file,prev,sync,{images:postPhotos(p),video:p.video||""});
   ta.addEventListener("input",sync);
   var form=h("form",null,
     ta,
+    wordColorBar(ta),
     prev,
     field("Cor do texto","ep-color-custom",colorPicker(col,function(c){col=c;sync()},"ep-color")),
     field("Humor","ep-mood",moodInput),
@@ -1231,7 +1359,7 @@ function openEditPost(p){
   );
   form.addEventListener("submit",function(e){
     e.preventDefault();err.hidden=true;
-    var t=ta.value.trim().slice(0,280);
+    var t=clipRich(ta.value.trim(),280);
     var imgs=attachE.getImages(),vf=attachE.getVideoFile(),vurl=attachE.getVideoUrl();
     if(!t&&!imgs.length&&!vf&&!vurl) return;
     sub.disabled=true;
@@ -1262,7 +1390,7 @@ function quoteEl(o,isStatic){
     props.role="link";props.tabindex="0";props["aria-label"]="Abrir a publicação de "+a.name;
     props.on={click:function(){openPost(o.id)},keydown:function(e){if(e.key==="Enter") openPost(o.id)}};
   }
-  var tx=o.text?h("p",{class:"text"},o.text):null;
+  var tx=o.text?h("p",{class:"text"},rich(o.text)):null;
   var col=okColor(o.color);if(tx&&col) tx.style.color=col;
   return h("div",props,
     h("div",{class:"qh"},avatarEl(a,24),h("b",null,a.name,badgeIf(a,13)),h("span",{class:"handle"},"@"+o.handle),h("span",{class:"time"},"· "+ago(o.ts))),
@@ -1369,7 +1497,8 @@ function startReply(handle){
 }
 function updateReplyUi(){
   var t=$("#rtext"),c=$("#rcount");
-  c.textContent=t.value.length?t.value.length+" carac.":"∞";
+  c.textContent=t.value.length?visLen(t.value)+" carac.":"∞";
+  refreshWC("r-wordcolors");
   $("#reply-btn").disabled=!(t.value.trim()||attachR&&attachR.get());
   $("#rchip").hidden=!S.replyTo;
   $("#rchip-t").textContent=S.replyTo?"Respondendo a @"+S.replyTo:"";
@@ -1387,7 +1516,7 @@ function doReply(){
   store.set("replies",id,data).then(function(){
     var tos={};tos[p.handle]=1;if(target)tos[target]=1;delete tos[S.me];
     return Promise.all(Object.keys(tos).map(function(to){
-      return store.set("notifs","r~"+id+"~"+to,{to:to,from:S.me,type:"reply",postId:p.id,replyId:id,text:t.slice(0,80),ts:ts});
+      return store.set("notifs","r~"+id+"~"+to,{to:to,from:S.me,type:"reply",postId:p.id,replyId:id,text:cut(stripTags(t),80),ts:ts});
     }));
   }).then(function(){
     $("#rtext").value="";S.replyTo=null;attachR.clear();updateReplyUi();
@@ -1422,7 +1551,7 @@ function depoEl(d,isRecipient){
   }
   return h("div",{class:"depo"},avBtn(a,48),h("div",{class:"body"},
     h("header",null,h("button",{class:"namebtn",type:"button",on:{click:function(){setView("profile",d.from)}}},a.name,badgeIf(a,15)),h("span",{class:"time"},"· "+ago(d.ts))),
-    h("p",{class:"text"},d.text),
+    h("p",{class:"text"},rich(d.text)),
     acts.length?h("div",{class:"actions"},acts):null));
 }
 /* depoimento escrito (quem recebeu aparece em cima) */
@@ -1431,7 +1560,7 @@ function depoSentEl(d){
   return h("div",{class:"depo"},avBtn(to,48),h("div",{class:"body"},
     h("header",null,h("span",{class:"time"},"para"),h("button",{class:"namebtn",type:"button",on:{click:function(){setView("profile",d.to)}}},to.name,badgeIf(to,15)),h("span",{class:"time"},"· "+ago(d.ts)),
       d.approved?null:h("span",{class:"pending"},"aguardando aprovação")),
-    h("p",{class:"text"},d.text),
+    h("p",{class:"text"},rich(d.text)),
     mineAuthor?h("div",{class:"actions"},delBtn(function(){store.del("depoimentos",d.id).catch(writeError)})):null));
 }
 var depoForms={};
@@ -1439,15 +1568,16 @@ function depoForm(p){
   if(depoForms[p.id]) return depoForms[p.id];
   var ta=h("textarea",{rows:4,"aria-label":"Escreva o depoimento",placeholder:"Escreva algo especial sobre "+p.name+"…"});
   var cnt=h("span",{class:"count"},"∞"),sub=h("button",{class:"btn small",type:"button",disabled:true},"enviar depoimento");
-  ta.addEventListener("input",function(){cnt.textContent=ta.value.length?ta.value.length+" carac.":"∞";sub.disabled=!ta.value.trim()});
+  var wc=wordColorBar(ta);
+  ta.addEventListener("input",function(){cnt.textContent=ta.value.length?visLen(ta.value)+" carac.":"∞";sub.disabled=!ta.value.trim()});
   sub.addEventListener("click",function(){
     var t=ta.value.trim();if(!t||!me()) return;
     sub.disabled=true;
     store.set("depoimentos",newId(),{from:S.me,to:p.id,text:t,approved:false,ts:Date.now()}).then(function(){
-      ta.value="";cnt.textContent="∞";toast("Depoimento enviado! Ele só aparece depois que "+p.name+" aceitar.");
+      ta.value="";cnt.textContent="∞";wc._update();toast("Depoimento enviado! Ele só aparece depois que "+p.name+" aceitar.");
     }).catch(function(e){writeError(e);sub.disabled=!ta.value.trim()});
   });
-  depoForms[p.id]=h("div",null,h("div",{class:"mwrap"},ta),h("div",{class:"composer-foot"},sub,cnt));
+  depoForms[p.id]=h("div",null,h("div",{class:"mwrap"},ta),wc,h("div",{class:"composer-foot"},sub,cnt));
   return depoForms[p.id];
 }
 /* aba de depoimentos: "Meus depoimentos" e "Depoimentos que escrevi" */
@@ -1624,7 +1754,7 @@ function renderNotifs(){
       avatarEl(a,42),
       h("div",{class:"nbody"},
         h("div",{class:"what"},ico(icon,18),h("span",null,what),h("span",{class:"time"},"· "+ago(n.ts))),
-        (n.type==="reply"||n.type==="repost")&&n.text?h("div",{class:"ex"},n.text):null));
+        (n.type==="reply"||n.type==="repost")&&n.text?h("div",{class:"ex"},stripTags(n.text)):null));
   }));
 }
 
@@ -1666,7 +1796,8 @@ function addTrend(e){
 function updateCompose(){
   var ta=$("#compose"),c=$("#count");
   ta.style.color=S.composeColor||"";
-  c.textContent=ta.value.length?ta.value.length+" carac.":"∞";
+  c.textContent=ta.value.length?visLen(ta.value)+" carac.":"∞";
+  refreshWC("c-wordcolors");
   var hasImg=!!(attachC&&attachC.has());
   var bWrap=$("#c-img-border-wrap"),prev=$("#c-prev");
   if(bWrap) bWrap.hidden=!hasImg;
@@ -1718,7 +1849,7 @@ function initMood(){
     var v=m[0]+" "+m[1];
     g.append(h("button",{class:"mchip",type:"button","data-v":v,"aria-pressed":"false",on:{click:function(){setMood(S.composeMood===v?"":v)}}},v));
   });
-  $("#c-mood-text").addEventListener("input",function(){setMood(this.value.trim().slice(0,30))});
+  $("#c-mood-text").addEventListener("input",function(){setMood(cut(this.value.trim(),30))});
   $("#c-mood-btn").addEventListener("click",function(){
     var p=$("#c-mood-panel");p.hidden=!p.hidden;this.setAttribute("aria-expanded",p.hidden?"false":"true");
   });
@@ -1781,7 +1912,7 @@ function communityForm(edit,c){
   );
   form.addEventListener("submit",function(e){
     e.preventDefault();err.hidden=true;
-    var name=nameI.value.trim().slice(0,40),about=aboutI.value.trim().slice(0,200);
+    var name=cut(nameI.value.trim(),40),about=cut(aboutI.value.trim(),200);
     if(name.length<2){showErr("Escreva o nome da comunidade.");return}
     if(!me()){showErr("Crie ou escolha um personagem antes.");return}
     sub.disabled=true;
@@ -1874,7 +2005,7 @@ function renderHero(){
     h("h1",null,"Bem-vindo, "+m.name,badgeIf(m,22)),
     h("div",{class:"hstats"},statEl("✏️","recados",mine.length),statEl("📷","fotos",fotos),statEl("⭐","fãs",S.followerCount[m.id]||0),statEl("✉️","mensagens",myNotifs().length),statEl("💬","depoimentos",deposOf(m.id).filter(function(d){return d.approved}).length)),
     h("div",{class:"rd"},"Recado do dia:"),
-    h("p",null,mine.length&&mine[0].text?mine[0].text:"Escreva um recado logo abaixo."));
+    h("p",null,mine.length&&mine[0].text?rich(mine[0].text):"Escreva um recado logo abaixo."));
 }
 function renderSide(){
   var el=$("#sideprof"),m=me();
@@ -1926,7 +2057,7 @@ function renderDepoBox(){
       return h("div",{class:"dm"},
         h("button",{class:"namebtn",type:"button",on:{click:function(){setView("profile",d.from)}}},a.name),
         h("span",{class:"time"}," · "+ago(d.ts)),
-        h("p",{class:"text"},d.text.length>110?d.text.slice(0,110)+"…":d.text));
+        h("p",{class:"text"},(function(pt){return Array.from(pt).length>110?cut(pt,110)+"…":pt})(stripTags(d.text))));
     })));
   }else kids.push(h("p",{class:"hint",text:"Você ainda não recebeu depoimentos."}));
   kids.push(h("div",{class:"flinks"},h("button",{type:"button",on:{click:goDepo}},"ver todos")));
@@ -2167,6 +2298,8 @@ function init(){
   $("#c-colors").append(colorPicker("",function(c){S.composeColor=c;updateCompose()},"c-color"));
   $("#c-img-borders").append(colorPicker("",function(c){S.composeImgBorder=c;updateCompose()},"c-img-border"));
   initGlitterAndEmos();
+  $("#c-wordcolors").append(wordColorBar($("#compose")));
+  $("#r-wordcolors").append(wordColorBar($("#rtext")));
   attachR=makeAttach($("#r-photo"),$("#r-file"),$("#r-prev"),updateReplyUi);
   attachMentions($("#compose"));
   attachMentions($("#rtext"));

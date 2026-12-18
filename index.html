@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>orkutauradon</title>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&display=swap">
-  <link rel="stylesheet" href="style.css?v=9">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Noto+Sans+Math&family=Noto+Sans+Symbols&family=Noto+Sans+Symbols+2&display=swap">
+  <link rel="stylesheet" href="style.css?v=10">
 </head>
 <body>
 <div class="app">
@@ -50,6 +50,9 @@
             <div class="cstyle" id="c-img-border-wrap" hidden><span class="swl">Borda da foto</span><div id="c-img-borders"></div></div>
             <div class="cstyle">
               <span class="swl">Cor do texto</span><div id="c-colors"></div>
+            </div>
+            <div class="cstyle wcrow">
+              <span class="swl">Colorir palavras</span><div id="c-wordcolors"></div>
             </div>
             <div class="cstyle">
               <span class="swl">Letras brilhantes</span><div id="c-glitters"></div>
@@ -161,6 +164,7 @@
           <div class="col">
             <div class="rchip" id="rchip" hidden><span id="rchip-t"></span><button class="act" type="button" id="rchip-x">Cancelar</button></div>
             <textarea id="rtext" rows="2" aria-label="Escreva sua resposta" placeholder="Escreva sua resposta"></textarea>
+            <div id="r-wordcolors"></div>
             <div class="aprev" id="r-prev" hidden></div>
             <div class="composer-foot">
               <div class="lbtns">
@@ -212,6 +216,6 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.js"></script>
 <script src="config.js"></script>
-<script src="app.js?v=13"></script>
+<script src="app.js?v=14"></script>
 </body>
 </html>
